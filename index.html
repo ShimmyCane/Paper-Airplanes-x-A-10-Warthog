@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Paper Airplanes × A-10 Warthog</title>
-  <link rel="stylesheet" href="css/app.css?v=0.29">
+  <link rel="stylesheet" href="css/app.css?v=0.31">
 </head>
 <body>
   <main class="play" id="play">
@@ -191,6 +191,28 @@
       </details>
 
       <details class="group">
+        <summary>🎯 Training rings</summary>
+      <div class="setting">
+        <label>Ring size</label>
+        <div class="seg" data-key="ringSize">
+          <button type="button" data-v="0">Small</button>
+          <button type="button" data-v="1">Normal</button>
+          <button type="button" data-v="2">Big</button>
+        </div>
+        <p class="hint">The Rings mission. Normal starts at 70 m across and shrinks as you go; Big is about 1.45 times that, Small about 0.6.</p>
+      </div>
+      <div class="setting">
+        <label>Ring height</label>
+        <div class="seg" data-key="ringHeight">
+          <button type="button" data-v="0">Low</button>
+          <button type="button" data-v="1">High</button>
+        </div>
+        <p class="hint">Low: 70–110 m up, so the ground is close under them. High: 260–310 m up.</p>
+      </div>
+
+      </details>
+
+      <details class="group">
         <summary>👀 Show</summary>
       <div class="setting">
         <label>Force arrows</label>
@@ -347,6 +369,6 @@
 
   <div class="errorsPanel" id="errorsPanel" hidden></div>
 
-  <script src="js/game.js?v=0.29"></script>
+  <script src="js/game.js?v=0.31"></script>
 </body>
 </html>

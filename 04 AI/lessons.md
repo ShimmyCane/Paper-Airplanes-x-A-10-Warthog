@@ -131,8 +131,23 @@
 - **Wind is state, not a constant.** A fixed wind vector was read in five places (clouds, smoke, dust, flags, puffs). Store it on the flight and pass it down; a test checks the flight carries its own.
 - **Check that the random outcomes really differ.** The climate tests compare shares over thousands of seeds (stormy has more thunder than dry), not a single map.
 
+## 2026-12-03 (round 22, hills and ring settings)
+
+- **A fade on a noisy field makes cliffs.** Flattening the hills near lakes by the wild-noise value gave an 8 m step in 4 m: that field changes too fast over metres. Make the rule use the same smooth field as the hills, so the edge is a slope, not a step. Measure the steepest step with a sweep before trusting a terrain.
+- **Let the water follow the land, not the reverse.** Lakes now exist only where the ground is level, instead of flattening the ground under every lake.
+- **Put one height in one function.** `groundAt` feeds the plane, the objects and the painted ground. The painted ground reads it through a grid of height and slope, the same way the field cache works, so the costs stay close to flat ground.
+- **A ray over relief must step onto the ground.** The flat plane intersection is wrong on hills. Two steps (take the height at the hit, re-solve) are enough at these slopes.
+- **Check that a version number moved.** `VERSION` had not changed since 0.25 while the page links went on to 0.28. Bump both in the same commit and compare them when a release is made.
+- **A setting that changes the world rebuilds the same flight.** The ring settings call `newFlight` with the same seed and keep the score, so the change shows at once without a new map.
 ## 2026-11-26 (round 22, 15 % pitch and tight turns)
 
 - **A held stick gives a steady angle of attack: pitch rate × stick ÷ stability.** With the stick at 15 %, the nose sits about 19° above the flight path at the old tuning, past the 15° stall. Raising stability (the tail's pull back to the path) from 0.5 to 1.0 brings that under the stall with the pull test still stalling.
 - **Turn radius is speed ÷ yaw rate.** At boost (about 128 m/s) a 1.0 rad/s turn circles 130 m; 1.6 rad/s gives about 80 m. Check it with a chord over 90°, not the yaw rate alone.
 - **Idle thrust still runs out of speed in a long climb.** Holding the nose up at idle with the helper off still stalls after several seconds. That is energy, not a gain setting, so the test covers cruise and boost only.
+
+## 2026-12-03 (round 23, mountains and the horizon)
+
+- **A tall feature behind the ground's own rays is invisible.** The ground was painted only where a ray dips below the eye. A peak above the eye line was drawn as sky. Keep the highest land per bearing and paint the sky rays that pass under it.
+- **Check the camera height before blaming the terrain.** A plane at 250 m over a 300 m plateau is above the mountain: the grey plain in the screenshot was the summit. Sample the heights along the line of sight first.
+- **Clamp the fades you multiply the terrain by.** A 200 m runway fade times a 230 m peak gives a 60° cliff. Make the mask's ramp longer than the feature it masks.
+- **Haze hides ranges.** Fade high ground more slowly, or the peaks disappear into the sky colour at 1 km.

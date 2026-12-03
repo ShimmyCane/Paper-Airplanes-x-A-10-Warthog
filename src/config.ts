@@ -1,6 +1,6 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 namespace PA {
-  export const VERSION = '0.29 (2026-11-26: a 15 % nose-up or nose-down hold no longer stalls, tighter turns at boost, smoother pitch)';
+  export const VERSION = '0.31 (2026-12-03: mountain ranges up to about 300 m, with rock and snow; the horizon shows peaks beyond the ground)';
 
   // Internal resolution. The canvas is small on purpose: every pixel is a
   // "pixel-art pixel", and the page scales it up with no smoothing.

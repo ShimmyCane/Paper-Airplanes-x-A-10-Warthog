@@ -148,7 +148,7 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Mission 2 (Rings): twenty rings, high (60–110 m), the first 70 m across, shrinking to 12 m; the course wanders and each ring faces the next. The fiftieth dot of mission 1 is a big ring (60 m).
 - Engine: `maxThrust` 6 → 16. Boost about 250 knots level, the default lever about 190. Deliberately faster than the real A-10 to feel fast.
 - Roads: `roadX(Z)` and `roadHalf(Z)` make the main road meander and vary in width. Vehicles follow the bends. A road over a lake is a bridge deck with rails.
-- Not done: hills (needs a height field in the plane's floor, the ground painting and object placement).
+- Hills: done in 0.29 (see round 22).
 - Checks: all flight and rule checks pass (`npm test`); browser: the rings and the meandering road were checked.
 
 ## Round 20 (convo v0.26, 0.27): rings higher, three cloud layers
@@ -164,3 +164,27 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Each map has its own wind (`windFor`): a random direction and 1.5–4 m/s. It drives the cloud drift, the smoke, the dust and the flags.
 - Checks: all flight and rule checks pass, including the climate shares over 3000 maps and the per-flight wind.
 - Not verified: how the climates feel to play; the iPad frame rate.
+
+## Round 22 (convo v0.25 answers, 0.29): hills, ring settings
+
+- Jimmy: hills next, and the ring size and height as a setting in ⚙️.
+- Hills: `groundAt` in `src/world.ts` is one height from a 640 m value noise (up to about 75 m), level at the runway, the coast and the lakes. Lakes now lie only on the low ground (`isLake` checks `hillRise`), so no lake has a cliff at its edge. The plane's floor, the objects and the painted ground (`gridCell` in `render.ts`, an 8 m grid with the height and slope) all read it. The ground ray steps onto the hill (two steps), and the slope changes the direct sun on the ground.
+- Ring settings in ⚙️ (Other toggles, Training rings): size Small / Normal / Big (0.6, 1, 1.45) and height Low (70–110 m) / High (260–310 m). A change rebuilds the same flight (same seed, score kept) so it shows at once.
+- Version: `VERSION` in `config.ts` had stayed at 0.25 since round 19 while the links said 0.28. Main took 0.29 for the stall fix (#14), so this release is 0.30.
+- Checks: 170 flight and rule checks pass (166 before main's 0.29 stall fix) (`npm test`), including the slope limit (steepest about 28°), the level runway, sea and lakes, the ring sizes and heights, and the settings reaching the game.
+- Not verified: hills read best close up and in the chase view. Distant crests fade into the haze, and hills do not block the sky when the camera is low in a valley. Shadows of hills on the ground are not drawn. Check on an iPad.
+
+## Round 23 (convo v0.25 Q1 answered, 0.31): mountains
+
+- Q1 (boost speed): verified by Jimmy, so the 250-knot boost stays.
+- Mountains: `mountainRise` in `world.ts` (a 2200 m value noise, peaks about 300 m, ridge detail at 420 m). About 13% of the map is above 100 m. The steepest flank is about 40°; the sea and runway fades were widened so they do not cliff the peaks.
+- Rock on the upper slopes and steep flanks, snow above about 190 m (`render.ts`, ground painting). Haze fades slower on high ground.
+- The horizon: `updateHorizon` in `render.ts` keeps the highest land on each of 360 bearings, refreshed as the camera moves. Sky rays under it are painted as land, so a range beyond the ground rays shows against the sky. Before this, a peak above the eye line was drawn as sky.
+- Not verified: the look on an iPad; the sky's painted far ridges (`skyColor`) may not match the real ranges.
+- Map contexts (a city base, an island carrier battle) are planned in convo v0.26. Not built yet.
+
+## Battle logic (convo v0.27, not built)
+
+- Battles are theatres: two forces with start zones, baked objectives (capture the flag or protect a unit), and waves (first at the start, then every 15 min of battle time while undecided; a battle is expected to last 10 min).
+- Units: Advance, Engage (leading shots), Support (aid an ally under fire within 600 m), fighting retreat below a third of hits, Hold at an objective.
+- Build order and tests are in convo v0.27. The map contexts come first, since the AI needs them.

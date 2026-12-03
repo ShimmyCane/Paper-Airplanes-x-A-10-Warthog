@@ -7,6 +7,7 @@ namespace PA {
     volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
     forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, autoReload: 1,
     enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
+    ringSize: 1, ringHeight: 1,
   };
   const VIEW_ORDER: View[] = ['chase', 'top', 'cockpit'];
   const TUTORIAL_KEY = 'pa_warthog.tutorialSeen';
@@ -245,6 +246,8 @@ namespace PA {
     saveSettings();
     renderSettings();
     if (key === 'mode' || key === 'droneKind') restart();
+    // The ring settings rebuild the same flight (same seed, score and supplies kept), so they show at once.
+    if ((key === 'ringSize' || key === 'ringHeight') && game.settings.mode === 'jet') game.newFlight(game.seed, true, false);
     if (key === 'control') {
       dragAxes = null;
       stickAxes = null;

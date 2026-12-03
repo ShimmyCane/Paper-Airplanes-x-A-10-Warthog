@@ -28,6 +28,8 @@ namespace PA {
     allies: number;       // allied fighters that fly around (0-4)
     droneKind?: DroneKind;   // drone flight: which drone
     stickMode?: StickMode;   // drone flight: which transmitter layout (Mode 2, 1 or 3)
+    ringSize: number;     // the Rings mission: 0 small, 1 normal, 2 big (RING_SIZES in world.ts)
+    ringHeight: number;   // the Rings mission: 0 low (70–110 m up), 1 high (260–310 m up)
     showErrors: number;
   }
 
@@ -295,7 +297,8 @@ namespace PA {
       this.weather = weatherFor(seed);
       this.climate = climateFor(seed);
       this.wind = windFor(seed);
-      this.mission = makeMission(this.settings.mode, seed, this.missionSpec);
+      const rings = { size: RING_SIZES[this.settings.ringSize] ?? 1, high: this.settings.ringHeight !== 0 };
+      this.mission = makeMission(this.settings.mode, seed, this.missionSpec, rings);
       this.rand = random(seed + 7);
       this.plane = this.settings.mode === 'drone' ? new Drone(this.settings.droneKind || 'camera') : new Aircraft(this.settings.mode === 'jet');
       this.race = null;
