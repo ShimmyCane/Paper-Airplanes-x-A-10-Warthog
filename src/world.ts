@@ -28,10 +28,22 @@ namespace PA {
   export const WIND = { X: 2.2, Z: -1.2 };
   export const RAIL_X = -320;  // the railway runs north along this line
 
-  // The ground is flat (the land is shaped by colour, not height), so every object sits
-  // exactly on what is drawn. The sea is at the same level.
-  export function groundAt(_X: number, _Z: number): number {
-    return 0;
+  // The land rolls: hills up to about 75 m, from two octaves of value noise. It is flat at the
+  // runway and at the coast, so the start and the sea stay level. Lakes only lie on the low
+  // ground (see isLake), so the water is level and its shore is a gentle slope.
+  // Objects, the plane and the painted ground all read this one height.
+  export function hillRise(X: number, Z: number): number {
+    const t = Math.min(1, Math.max(0, (noise2(X / 640 + 7.1, Z / 640 - 3.3) - 0.46) / 0.4));
+    return t * t * (3 - 2 * t);                       // 0 on the low ground, 1 on the hilltops
+  }
+  export function groundAt(X: number, Z: number): number {
+    const c01 = (v: number) => Math.min(1, Math.max(0, v));
+    const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
+    const rise = hillRise(X, Z);
+    const h = 72 * rise + 12 * (small - 0.5) * rise;
+    const seaFade = c01((coastX(Z) - 120 - X) / 220); // 0 at the coast, 1 inland
+    const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 200, Math.max(0, -150 - Z) / 150, Math.max(0, Z - 1400) / 150);
+    return h * seaFade * c01(runwayD);
   }
 
   // A repeatable pseudo-random number from a cell (so the same place always looks the same).
@@ -100,7 +112,7 @@ namespace PA {
 
   export function isLake(X: number, Z: number): boolean {
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - RAIL_X) < 20) return false;
-    return wildValue(X, Z) > LAKE_LEVEL;
+    return wildValue(X, Z) > LAKE_LEVEL && hillRise(X, Z) === 0;
   }
 
   export function isForest(X: number, Z: number): boolean {
@@ -371,7 +383,10 @@ namespace PA {
   export const DOT_MAX = 50;
   // The course is not a straight line: it wanders left and right, and the rings are higher and
   // bigger at the start. A ring's size shrinks as you go on (70 m at first, 12 m at the end).
-  export function trainingCourse(rand: () => number, count: number, dot: boolean): Hoop[] {
+  // The ring settings (⚙️): the size scale for small, normal and big, and whether they fly high.
+  export const RING_SIZES = [0.6, 1, 1.45];
+  export interface RingOpts { size: number; high: boolean }
+  export function trainingCourse(rand: () => number, count: number, dot: boolean, rings: RingOpts = { size: 1, high: true }): Hoop[] {
     const out: Hoop[] = [];
     let Z = dot ? 380 : 520;
     for (let i = 0; i < count; i++) {
@@ -384,9 +399,10 @@ namespace PA {
         // The end of the dots is a big ring to fly through, not a dot.
         out.push({ X, Z, h: groundAt(X, Z) + 50, r: 60, passed: false });
       } else {
-        const r = Math.max(12, 70 - i * 3);
-        // Up high: at least 200 m above where the 60–110 m rings used to be.
-        out.push({ X, Z, h: groundAt(X, Z) + 260 + rand() * 50, r, passed: false });
+        const r = Math.max(12, 70 - i * 3) * rings.size;
+        // High: at least 200 m above where the 60–110 m rings used to be. Low: the old height.
+        const lift = rings.high ? 260 + rand() * 50 : 70 + rand() * 40;
+        out.push({ X, Z, h: groundAt(X, Z) + lift, r, passed: false });
         Z += 420;
       }
     }
@@ -417,7 +433,7 @@ namespace PA {
     return out;
   }
 
-  export function makeMission(mode: Mode, seed: number, spec: MissionSpec = MISSIONS[0]): Mission {
+  export function makeMission(mode: Mode, seed: number, spec: MissionSpec = MISSIONS[0], rings?: RingOpts): Mission {
     const rand = random(seed);
     if (mode === 'glider') {
       const hoops: Hoop[] = [];
@@ -435,7 +451,7 @@ namespace PA {
       targets.push(target('ship', SEA_X + 140 + rand() * 160, 620 + i * 220 + rand() * 60, rand));
     }
     const hoops = spec.goal === 'race' ? raceCircuit()
-      : isOrderedGoal(spec.goal) ? trainingCourse(rand, spec.count, spec.goal === 'dots')
+      : isOrderedGoal(spec.goal) ? trainingCourse(rand, spec.count, spec.goal === 'dots', rings)
       : [];
     return { mode, targets, hoops };
   }

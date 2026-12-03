@@ -162,6 +162,10 @@ namespace PA {
   const gWild = new Float32Array(GN * GN);
   const gRegion = new Float32Array(GN * GN);
   const gVar = new Float32Array(GN * GN);
+  // The land's height and its slope (metres of rise per metre east and north), on the same grid.
+  const gHill = new Float32Array(GN * GN);
+  const gSlopeX = new Float32Array(GN * GN);
+  const gSlopeZ = new Float32Array(GN * GN);
 
   function gridCell(ix: number, iz: number): number {
     const k = (ix & GMASK) + ((iz & GMASK) << 9);
@@ -172,6 +176,9 @@ namespace PA {
       gWild[k] = wildValue(X, Z);
       gRegion[k] = regionValue(X, Z);
       gVar[k] = hash2(ix, iz);
+      gHill[k] = groundAt(X, Z);
+      gSlopeX[k] = (groundAt(X + 4, Z) - groundAt(X - 4, Z)) / 8;
+      gSlopeZ[k] = (groundAt(X, Z + 4) - groundAt(X, Z - 4)) / 8;
     }
     return k;
   }
@@ -203,7 +210,7 @@ namespace PA {
   }
 
   // The fields at one point, smoothly between the stored grid corners.
-  let fWild = 0, fRegion = 0, fVar = 0;
+  let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
   function readFields(X: number, Z: number): void {
     const gx = X / GRID, gz = Z / GRID;
     const ix = Math.floor(gx), iz = Math.floor(gz);
@@ -216,6 +223,9 @@ namespace PA {
     fWild = gWild[a] * w00 + gWild[b] * w10 + gWild[c] * w01 + gWild[d] * w11;
     fRegion = gRegion[a] * w00 + gRegion[b] * w10 + gRegion[c] * w01 + gRegion[d] * w11;
     fVar = gVar[a] * w00 + gVar[b] * w10 + gVar[c] * w01 + gVar[d] * w11;
+    fHill = gHill[a] * w00 + gHill[b] * w10 + gHill[c] * w01 + gHill[d] * w11;
+    fSlopeX = gSlopeX[a] * w00 + gSlopeX[b] * w10 + gSlopeX[c] * w01 + gSlopeX[d] * w11;
+    fSlopeZ = gSlopeZ[a] * w00 + gSlopeZ[b] * w10 + gSlopeZ[c] * w01 + gSlopeZ[d] * w11;
   }
 
   function mod(a: number, n: number): number {
@@ -226,6 +236,7 @@ namespace PA {
   function groundColor(X: number, Z: number, dist: number, dx: number, dy: number, dz: number, t: number): number {
     const fog = fogAt(dist);
     if (fog > 0.985) return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
+    readFields(X, Z);
     const near = Math.max(0, 1 - dist / DETAIL_NEAR);
     let r = 0, g = 0, b = 0;
     let water = false;
@@ -242,15 +253,15 @@ namespace PA {
         if (seaD < 5 && Math.sin(t * 2.2 + Z * 0.08 + seaD * 0.9) > -0.2) { r = 248; g = 250; b = 246; water = false; }
       }
     } else {
-      readFields(X, Z);
       const halfW = roadHalf(Z);
+      const lakeHere = fWild > LAKE_LEVEL && fHill < 0.05;   // lakes lie on the low ground only
       const roadD = Math.abs(X - roadX(Z)), railD = Math.abs(X - RAIL_X);
       // Country lanes: a loose grid, east-west every 430 m and north-south every 510 m, in farm and open land.
       const laneZ = Math.abs(mod(Z - LANE_Z0 + 215, 430) - 215), laneX = Math.abs(mod(X - LANE_X0 + 255, 510) - 255);
       const laneD = Math.min(laneZ, laneX);
       if (roadD < halfW + 1.6) {
         if (roadD > halfW) { r = 196; g = 184; b = 160; }
-        else if (fWild > LAKE_LEVEL) {
+        else if (lakeHere) {
           // A bridge: a plank deck over the water, with a rail on each side.
           r = 170; g = 150; b = 122;
           if (roadD > halfW - 1.1) { r = 96; g = 90; b = 84; }
@@ -287,7 +298,7 @@ namespace PA {
         // A pond in the fields: water with a sandy rim.
         if (pondAt(X, Z) === 2) { r = 236; g = 220; b = 168; }
         else { water = true; r = 116; g = 196; b = 220; }
-      } else if (fWild > LAKE_LEVEL && roadD > 30 && railD > 20) {
+      } else if (lakeHere && roadD > 30 && railD > 20) {
         water = true;
         const deep = Math.min(1, (fWild - LAKE_LEVEL) / 0.06);
         r = 104 - 40 * deep; g = 196 - 50 * deep; b = 222 - 10 * deep;
@@ -350,7 +361,12 @@ namespace PA {
     // Light: the sun's colour times how much of it reaches the ground (less under cloud), plus the
     // sky's own light. At night the ground goes dark; at dusk it takes the sky's warmth.
     const shade = L.direct > 0 && dist < 2600 ? cloudShadowAt(X, Z) : 0;
-    const lit = L.direct * (1 - shade);
+    // Slopes catch more or less of the sun than flat ground does (the normal against the sun).
+    const sy = L.sun[1] > 0.02 ? L.sun[1] : 0.02;
+    const slopeLen = Math.sqrt(1 + fSlopeX * fSlopeX + fSlopeZ * fSlopeZ);
+    const facing = (-fSlopeX * L.sun[0] + sy - fSlopeZ * L.sun[2]) / slopeLen / sy;
+    const slopeK = Math.min(1.3, Math.max(0.35, 1 + (facing - 1) * 0.6));
+    const lit = L.direct * (1 - shade) * slopeK;
     r *= (L.ambient[0] * 0.7 + (L.sunCol[0] / 255) * 0.5 * lit) * 1.1;
     g *= (L.ambient[1] * 0.7 + (L.sunCol[1] / 255) * 0.5 * lit) * 1.1;
     b *= (L.ambient[2] * 0.7 + (L.sunCol[2] / 255) * 0.5 * lit) * 1.1;
@@ -431,7 +447,12 @@ namespace PA {
         let col: number;
         if (dy < -0.0004) {
           const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          const tt = -camY / dy;
+          // The ray meets the land where the land is, not at sea level: two steps onto the hill.
+          let tt = -camY / dy;
+          for (let k = 0; k < 2; k++) {
+            readFields(c.px + tt * dx, c.pz + tt * dz);
+            tt = Math.max(1, (fHill - camY) / dy);
+          }
           const dist = tt * len;
           if ((x & 1) === 1 && (halfGround || dist > FAR_LOD)) { bg32[row + x] = prev; continue; }
           col = groundColor(c.px + tt * dx, c.pz + tt * dz, dist, dx / len, dy / len, dz / len, t);

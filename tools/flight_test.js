@@ -359,7 +359,7 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   check('models: every kind has a 3-D voxel model with real content', counts.every(n => n > 40), 'kinds: ' + names.length + ', smallest ' + Math.min(...counts) + ' voxels');
   const extra = ['plane', 'glider', 'tree0', 'tree1', 'tree2', 'tree3', 'tree4', 'house1', 'house2', 'city1', 'city2'];
   check('models: the plane, the glider, trees and town buildings all build', extra.every(k => PA.MODEL_BUILDERS[k] && PA.MODEL_BUILDERS[k]().data.some(c => c)));
-  check('world: the ground is flat, so objects sit on what is drawn', PA.groundAt(123, 456) === 0 && PA.groundAt(-900, 4000) === 0);
+  check('world: objects sit on the land height, which is level on the runway', PA.groundAt(123, 456) === 0 && isFinite(PA.groundAt(-900, 4000)));
   let lakes = 0, forests = 0, farms = 0, towns = 0;
   for (let x = -1200; x < 1200; x += 40) for (let z = 0; z < 4000; z += 40) {
     const b = PA.biomeAt(x, z);
@@ -835,6 +835,42 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   g.onSound = () => {};
   g.missionNumber = 5; g.newFlight(77);
   check('map: a flight carries its own climate and wind', g.climate === PA.climateFor(g.seed) && g.wind[0] === PA.windFor(g.seed)[0]);
+}
+
+// 44. Hills: the land rolls, but it is level at the runway, the coast and the lakes, and it changes gently.
+{
+  let maxH = -1e9, minH = 1e9, maxStep = 0;
+  for (let X = -1500; X <= 1200; X += 4) {
+    for (let Z = -200; Z <= 3000; Z += 40) {
+      const h = PA.groundAt(X, Z);
+      maxH = Math.max(maxH, h); minH = Math.min(minH, h);
+      maxStep = Math.max(maxStep, Math.abs(h - PA.groundAt(X + 4, Z)), Math.abs(h - PA.groundAt(X, Z + 4)));
+    }
+  }
+  check('hills: there are hills, up to about 75 m, and no hole below the sea', maxH > 25 && maxH < 85 && minH >= 0, 'max ' + maxH.toFixed(1) + ' m, min ' + minH.toFixed(2));
+  check('hills: the slopes are rolling, at most about 30 degrees (under 0.6 m a metre)', maxStep / 4 < 0.6, 'steepest slope ' + (maxStep / 4).toFixed(2));
+  check('hills: level at the runway, the start and the coast', PA.groundAt(0, 0) === 0 && PA.groundAt(0, 900) === 0 && PA.groundAt(0, -100) === 0 && PA.groundAt(PA.coastX(0) - 60, 300) === 0 && PA.groundAt(PA.SEA_X + 200, 300) === 0);
+  let lakeH = null;
+  for (let X = -1200; X < 1000 && lakeH === null; X += 20) for (let Z = 300; Z < 3000 && lakeH === null; Z += 20) if (PA.isLake(X, Z)) lakeH = PA.groundAt(X, Z);
+  check('hills: a lake is level (ground at 0 under the water)', lakeH === 0, 'lake ground ' + lakeH);
+}
+
+// 45. Ring settings: big rings are bigger, low rings fly lower, and high is the default.
+{
+  const rng = PA.random(5);
+  const normal = PA.trainingCourse(PA.random(5), 20, false);
+  const big = PA.trainingCourse(PA.random(5), 20, false, { size: PA.RING_SIZES[2], high: true });
+  const low = PA.trainingCourse(PA.random(5), 20, false, { size: 1, high: false });
+  check('ring size: big rings are bigger than normal ones, small smaller', big[0].r > normal[0].r && PA.RING_SIZES[0] < 1 && big[0].r / normal[0].r > 1.4, 'big ' + big[0].r.toFixed(1) + ' normal ' + normal[0].r.toFixed(1));
+  const lowLift = low.map(h => h.h - PA.groundAt(h.X, h.Z));
+  const highLift = normal.map(h => h.h - PA.groundAt(h.X, h.Z));
+  check('ring height: low rings are 70–110 m up, high rings 260–310 m', lowLift.every(v => v >= 70 && v <= 110) && highLift.every(v => v >= 260 && v <= 310), 'low ' + Math.min(...lowLift).toFixed(0) + '–' + Math.max(...lowLift).toFixed(0) + ' m');
+  check('ring settings: the default is normal and high', (() => { const d = PA.trainingCourse(PA.random(5), 20, false); return d[0].r === 70 && highLift.every(v => v >= 260); })());
+  const st = { mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 0, invincible: 1, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 0, allies: 0, ringSize: 2, ringHeight: 0 };
+  const g = new PA.Game(st);
+  g.onSound = () => {};
+  g.missionNumber = 2; g.newFlight(22);
+  check('ring settings: the game builds the rings from the settings', g.mission.hoops[0].r > 70 && g.mission.hoops[0].h - PA.groundAt(g.mission.hoops[0].X, g.mission.hoops[0].Z) < 120, 'r ' + g.mission.hoops[0].r.toFixed(1));
 }
 
 console.log(failures === 0 ? '\nAll flight checks passed.' : '\n' + failures + ' check(s) failed.');

@@ -148,7 +148,7 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Mission 2 (Rings): twenty rings, high (60–110 m), the first 70 m across, shrinking to 12 m; the course wanders and each ring faces the next. The fiftieth dot of mission 1 is a big ring (60 m).
 - Engine: `maxThrust` 6 → 16. Boost about 250 knots level, the default lever about 190. Deliberately faster than the real A-10 to feel fast.
 - Roads: `roadX(Z)` and `roadHalf(Z)` make the main road meander and vary in width. Vehicles follow the bends. A road over a lake is a bridge deck with rails.
-- Not done: hills (needs a height field in the plane's floor, the ground painting and object placement).
+- Hills: done in 0.29 (see round 22).
 - Checks: all flight and rule checks pass (`npm test`); browser: the rings and the meandering road were checked.
 
 ## Round 20 (convo v0.26, 0.27): rings higher, three cloud layers
@@ -164,3 +164,12 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Each map has its own wind (`windFor`): a random direction and 1.5–4 m/s. It drives the cloud drift, the smoke, the dust and the flags.
 - Checks: all flight and rule checks pass, including the climate shares over 3000 maps and the per-flight wind.
 - Not verified: how the climates feel to play; the iPad frame rate.
+
+## Round 22 (convo v0.25 answers, 0.29): hills, ring settings
+
+- Jimmy: hills next, and the ring size and height as a setting in ⚙️.
+- Hills: `groundAt` in `src/world.ts` is one height from a 640 m value noise (up to about 75 m), level at the runway, the coast and the lakes. Lakes now lie only on the low ground (`isLake` checks `hillRise`), so no lake has a cliff at its edge. The plane's floor, the objects and the painted ground (`gridCell` in `render.ts`, an 8 m grid with the height and slope) all read it. The ground ray steps onto the hill (two steps), and the slope changes the direct sun on the ground.
+- Ring settings in ⚙️ (Other toggles, Training rings): size Small / Normal / Big (0.6, 1, 1.45) and height Low (70–110 m) / High (260–310 m). A change rebuilds the same flight (same seed, score kept) so it shows at once.
+- Version: `VERSION` in `config.ts` had stayed at 0.25 since round 19 while the links said 0.28; both are 0.29 now.
+- Checks: 166 flight and rule checks pass (`npm test`), including the slope limit (steepest about 28°), the level runway, sea and lakes, the ring sizes and heights, and the settings reaching the game.
+- Not verified: hills read best close up and in the chase view. Distant crests fade into the haze, and hills do not block the sky when the camera is low in a valley. Shadows of hills on the ground are not drawn. Check on an iPad.

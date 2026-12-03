@@ -112,7 +112,7 @@ Flight: plane (A-10 jet / paper glider), steering (drag / joystick), new flight.
 - **Per-pixel land and sky** (`src/render.ts`): fields, towns, roads, rails, lakes, forests, coast and sea with reflections and glitter, cloud shadows, haze, a sun and mountain ridges. A field cache on an 8 m grid keeps it fast.
 - **Light:** a low sun behind-left; shadows the shape of each object; fire, smoke and sparks; missile trails; tracers; lens flare; vignette.
 - **Camera roll** follows 40% of the bank, the right way round.
-- **Resolution** 480×270; the ground is flat (`groundAt` is 0).
+- **Resolution** 480×270; the land rolls (`groundAt` in `world.ts`: hills up to about 75 m, level at the runway, the sea and the lakes). The plane, the objects and the painted ground all read the same height.
 - **Speed:** about 11–13 ms a frame in headless Chromium; slow devices drop to every other ground column on their own.
 
 ## Round 10 (0.10): vapour and animations

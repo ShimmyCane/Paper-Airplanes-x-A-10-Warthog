@@ -27,3 +27,9 @@ Jimmy:
 1. Is 250 knots at boost the right feel, or do you want faster or slower?
 2. Should the hills come next, with the height field? Or do you want the rings and course checked on the iPad first?
 3. Should the rings' size and height be a setting in ⚙️, or fixed as they are?
+
+## Jimmy's answers (2026-12-03)
+
+- Q2: yes, hills next.
+- Q3: yes, the rings' size and height are a setting in ⚙️ (Training rings).
+- Q1 (is 250 kt at boost right?): not answered yet.

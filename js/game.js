@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.25 (2026-11-25: real-time sun from each mission\'s own start, imagined weather, objects take the sun\'s colour, questions in ⚙️)';
+    PA.VERSION = '0.29 (2026-12-03: rolling hills (level at the runway, sea and lakes); ring size and height in ⚙️)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -68,10 +68,23 @@ var PA;
     // One gentle wind for the whole world (metres a second): smoke and flags lean with it.
     PA.WIND = { X: 2.2, Z: -1.2 };
     PA.RAIL_X = -320; // the railway runs north along this line
-    // The ground is flat (the land is shaped by colour, not height), so every object sits
-    // exactly on what is drawn. The sea is at the same level.
-    function groundAt(_X, _Z) {
-        return 0;
+    // The land rolls: hills up to about 75 m, from two octaves of value noise. It is flat at the
+    // runway and at the coast, so the start and the sea stay level. Lakes only lie on the low
+    // ground (see isLake), so the water is level and its shore is a gentle slope.
+    // Objects, the plane and the painted ground all read this one height.
+    function hillRise(X, Z) {
+        const t = Math.min(1, Math.max(0, (noise2(X / 640 + 7.1, Z / 640 - 3.3) - 0.46) / 0.4));
+        return t * t * (3 - 2 * t); // 0 on the low ground, 1 on the hilltops
+    }
+    PA.hillRise = hillRise;
+    function groundAt(X, Z) {
+        const c01 = (v) => Math.min(1, Math.max(0, v));
+        const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
+        const rise = hillRise(X, Z);
+        const h = 72 * rise + 12 * (small - 0.5) * rise;
+        const seaFade = c01((coastX(Z) - 120 - X) / 220); // 0 at the coast, 1 inland
+        const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 200, Math.max(0, -150 - Z) / 150, Math.max(0, Z - 1400) / 150);
+        return h * seaFade * c01(runwayD);
     }
     PA.groundAt = groundAt;
     // A repeatable pseudo-random number from a cell (so the same place always looks the same).
@@ -143,7 +156,7 @@ var PA;
     function isLake(X, Z) {
         if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - PA.RAIL_X) < 20)
             return false;
-        return wildValue(X, Z) > PA.LAKE_LEVEL;
+        return wildValue(X, Z) > PA.LAKE_LEVEL && hillRise(X, Z) === 0;
     }
     PA.isLake = isLake;
     function isForest(X, Z) {
@@ -364,7 +377,9 @@ var PA;
     PA.DOT_MAX = 50;
     // The course is not a straight line: it wanders left and right, and the rings are higher and
     // bigger at the start. A ring's size shrinks as you go on (70 m at first, 12 m at the end).
-    function trainingCourse(rand, count, dot) {
+    // The ring settings (⚙️): the size scale for small, normal and big, and whether they fly high.
+    PA.RING_SIZES = [0.6, 1, 1.45];
+    function trainingCourse(rand, count, dot, rings = { size: 1, high: true }) {
         const out = [];
         let Z = dot ? 380 : 520;
         for (let i = 0; i < count; i++) {
@@ -379,9 +394,10 @@ var PA;
                 out.push({ X, Z, h: groundAt(X, Z) + 50, r: 60, passed: false });
             }
             else {
-                const r = Math.max(12, 70 - i * 3);
-                // Up high: at least 200 m above where the 60–110 m rings used to be.
-                out.push({ X, Z, h: groundAt(X, Z) + 260 + rand() * 50, r, passed: false });
+                const r = Math.max(12, 70 - i * 3) * rings.size;
+                // High: at least 200 m above where the 60–110 m rings used to be. Low: the old height.
+                const lift = rings.high ? 260 + rand() * 50 : 70 + rand() * 40;
+                out.push({ X, Z, h: groundAt(X, Z) + lift, r, passed: false });
                 Z += 420;
             }
         }
@@ -413,7 +429,7 @@ var PA;
         return out;
     }
     PA.raceCircuit = raceCircuit;
-    function makeMission(mode, seed, spec = PA.MISSIONS[0]) {
+    function makeMission(mode, seed, spec = PA.MISSIONS[0], rings) {
         const rand = random(seed);
         if (mode === 'glider') {
             const hoops = [];
@@ -432,7 +448,7 @@ var PA;
             targets.push(target('ship', PA.SEA_X + 140 + rand() * 160, 620 + i * 220 + rand() * 60, rand));
         }
         const hoops = spec.goal === 'race' ? raceCircuit()
-            : isOrderedGoal(spec.goal) ? trainingCourse(rand, spec.count, spec.goal === 'dots')
+            : isOrderedGoal(spec.goal) ? trainingCourse(rand, spec.count, spec.goal === 'dots', rings)
                 : [];
         return { mode, targets, hoops };
     }
@@ -2297,6 +2313,7 @@ var PA;
         }
         // A new flight or mission: new targets, full health; supplies are kept (or refilled).
         newFlight(seed, keepScore = false, refill = true) {
+            var _a;
             const score = this.score, kills = this.kills;
             const ammo = this.ammo, missiles = this.missileStock, chaff = this.chaff;
             this.seed = seed;
@@ -2305,7 +2322,8 @@ var PA;
             this.weather = PA.weatherFor(seed);
             this.climate = PA.climateFor(seed);
             this.wind = PA.windFor(seed);
-            this.mission = PA.makeMission(this.settings.mode, seed, this.missionSpec);
+            const rings = { size: (_a = PA.RING_SIZES[this.settings.ringSize]) !== null && _a !== void 0 ? _a : 1, high: this.settings.ringHeight !== 0 };
+            this.mission = PA.makeMission(this.settings.mode, seed, this.missionSpec, rings);
             this.rand = PA.random(seed + 7);
             this.plane = this.settings.mode === 'drone' ? new PA.Drone(this.settings.droneKind || 'camera') : new PA.Aircraft(this.settings.mode === 'jet');
             this.race = null;
@@ -3805,6 +3823,10 @@ var PA;
     const gWild = new Float32Array(GN * GN);
     const gRegion = new Float32Array(GN * GN);
     const gVar = new Float32Array(GN * GN);
+    // The land's height and its slope (metres of rise per metre east and north), on the same grid.
+    const gHill = new Float32Array(GN * GN);
+    const gSlopeX = new Float32Array(GN * GN);
+    const gSlopeZ = new Float32Array(GN * GN);
     function gridCell(ix, iz) {
         const k = (ix & GMASK) + ((iz & GMASK) << 9);
         if (gTagX[k] !== ix || gTagZ[k] !== iz) {
@@ -3814,6 +3836,9 @@ var PA;
             gWild[k] = PA.wildValue(X, Z);
             gRegion[k] = PA.regionValue(X, Z);
             gVar[k] = PA.hash2(ix, iz);
+            gHill[k] = PA.groundAt(X, Z);
+            gSlopeX[k] = (PA.groundAt(X + 4, Z) - PA.groundAt(X - 4, Z)) / 8;
+            gSlopeZ[k] = (PA.groundAt(X, Z + 4) - PA.groundAt(X, Z - 4)) / 8;
         }
         return k;
     }
@@ -3848,7 +3873,7 @@ var PA;
         return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
     }
     // The fields at one point, smoothly between the stored grid corners.
-    let fWild = 0, fRegion = 0, fVar = 0;
+    let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
     function readFields(X, Z) {
         const gx = X / GRID, gz = Z / GRID;
         const ix = Math.floor(gx), iz = Math.floor(gz);
@@ -3861,6 +3886,9 @@ var PA;
         fWild = gWild[a] * w00 + gWild[b] * w10 + gWild[c] * w01 + gWild[d] * w11;
         fRegion = gRegion[a] * w00 + gRegion[b] * w10 + gRegion[c] * w01 + gRegion[d] * w11;
         fVar = gVar[a] * w00 + gVar[b] * w10 + gVar[c] * w01 + gVar[d] * w11;
+        fHill = gHill[a] * w00 + gHill[b] * w10 + gHill[c] * w01 + gHill[d] * w11;
+        fSlopeX = gSlopeX[a] * w00 + gSlopeX[b] * w10 + gSlopeX[c] * w01 + gSlopeX[d] * w11;
+        fSlopeZ = gSlopeZ[a] * w00 + gSlopeZ[b] * w10 + gSlopeZ[c] * w01 + gSlopeZ[d] * w11;
     }
     function mod(a, n) {
         return a - Math.floor(a / n) * n;
@@ -3870,6 +3898,7 @@ var PA;
         const fog = fogAt(dist);
         if (fog > 0.985)
             return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
+        readFields(X, Z);
         const near = Math.max(0, 1 - dist / DETAIL_NEAR);
         let r = 0, g = 0, b = 0;
         let water = false;
@@ -3897,8 +3926,8 @@ var PA;
             }
         }
         else {
-            readFields(X, Z);
             const halfW = PA.roadHalf(Z);
+            const lakeHere = fWild > PA.LAKE_LEVEL && fHill < 0.05; // lakes lie on the low ground only
             const roadD = Math.abs(X - PA.roadX(Z)), railD = Math.abs(X - PA.RAIL_X);
             // Country lanes: a loose grid, east-west every 430 m and north-south every 510 m, in farm and open land.
             const laneZ = Math.abs(mod(Z - LANE_Z0 + 215, 430) - 215), laneX = Math.abs(mod(X - LANE_X0 + 255, 510) - 255);
@@ -3909,7 +3938,7 @@ var PA;
                     g = 184;
                     b = 160;
                 }
-                else if (fWild > PA.LAKE_LEVEL) {
+                else if (lakeHere) {
                     // A bridge: a plank deck over the water, with a rail on each side.
                     r = 170;
                     g = 150;
@@ -4008,7 +4037,7 @@ var PA;
                     b = 220;
                 }
             }
-            else if (fWild > PA.LAKE_LEVEL && roadD > 30 && railD > 20) {
+            else if (lakeHere && roadD > 30 && railD > 20) {
                 water = true;
                 const deep = Math.min(1, (fWild - PA.LAKE_LEVEL) / 0.06);
                 r = 104 - 40 * deep;
@@ -4163,7 +4192,12 @@ var PA;
         // Light: the sun's colour times how much of it reaches the ground (less under cloud), plus the
         // sky's own light. At night the ground goes dark; at dusk it takes the sky's warmth.
         const shade = L.direct > 0 && dist < 2600 ? cloudShadowAt(X, Z) : 0;
-        const lit = L.direct * (1 - shade);
+        // Slopes catch more or less of the sun than flat ground does (the normal against the sun).
+        const sy = L.sun[1] > 0.02 ? L.sun[1] : 0.02;
+        const slopeLen = Math.sqrt(1 + fSlopeX * fSlopeX + fSlopeZ * fSlopeZ);
+        const facing = (-fSlopeX * L.sun[0] + sy - fSlopeZ * L.sun[2]) / slopeLen / sy;
+        const slopeK = Math.min(1.3, Math.max(0.35, 1 + (facing - 1) * 0.6));
+        const lit = L.direct * (1 - shade) * slopeK;
         r *= (L.ambient[0] * 0.7 + (L.sunCol[0] / 255) * 0.5 * lit) * 1.1;
         g *= (L.ambient[1] * 0.7 + (L.sunCol[1] / 255) * 0.5 * lit) * 1.1;
         b *= (L.ambient[2] * 0.7 + (L.sunCol[2] / 255) * 0.5 * lit) * 1.1;
@@ -4270,7 +4304,12 @@ var PA;
                 let col;
                 if (dy < -0.0004) {
                     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    const tt = -camY / dy;
+                    // The ray meets the land where the land is, not at sea level: two steps onto the hill.
+                    let tt = -camY / dy;
+                    for (let k = 0; k < 2; k++) {
+                        readFields(c.px + tt * dx, c.pz + tt * dz);
+                        tt = Math.max(1, (fHill - camY) / dy);
+                    }
                     const dist = tt * len;
                     if ((x & 1) === 1 && (halfGround || dist > FAR_LOD)) {
                         bg32[row + x] = prev;
@@ -5613,6 +5652,7 @@ var PA;
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
         forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
+        ringSize: 1, ringHeight: 1,
     };
     const VIEW_ORDER = ['chase', 'top', 'cockpit'];
     const TUTORIAL_KEY = 'pa_warthog.tutorialSeen';
@@ -5866,6 +5906,9 @@ var PA;
         renderSettings();
         if (key === 'mode' || key === 'droneKind')
             restart();
+        // The ring settings rebuild the same flight (same seed, score and supplies kept), so they show at once.
+        if ((key === 'ringSize' || key === 'ringHeight') && game.settings.mode === 'jet')
+            game.newFlight(game.seed, true, false);
         if (key === 'control') {
             dragAxes = null;
             stickAxes = null;

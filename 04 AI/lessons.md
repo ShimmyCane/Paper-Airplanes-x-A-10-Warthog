@@ -130,3 +130,12 @@
 - **Random per map, not one fixed setting.** Climate, weather mix and wind come from the map's seed, so two maps differ, and the same map repeats. Pick a climate first, then draw the weather from that climate's table; a fixed global table hid the difference between maps.
 - **Wind is state, not a constant.** A fixed wind vector was read in five places (clouds, smoke, dust, flags, puffs). Store it on the flight and pass it down; a test checks the flight carries its own.
 - **Check that the random outcomes really differ.** The climate tests compare shares over thousands of seeds (stormy has more thunder than dry), not a single map.
+
+## 2026-12-03 (round 22, hills and ring settings)
+
+- **A fade on a noisy field makes cliffs.** Flattening the hills near lakes by the wild-noise value gave an 8 m step in 4 m: that field changes too fast over metres. Make the rule use the same smooth field as the hills, so the edge is a slope, not a step. Measure the steepest step with a sweep before trusting a terrain.
+- **Let the water follow the land, not the reverse.** Lakes now exist only where the ground is level, instead of flattening the ground under every lake.
+- **Put one height in one function.** `groundAt` feeds the plane, the objects and the painted ground. The painted ground reads it through a grid of height and slope, the same way the field cache works, so the costs stay close to flat ground.
+- **A ray over relief must step onto the ground.** The flat plane intersection is wrong on hills. Two steps (take the height at the hit, re-solve) are enough at these slopes.
+- **Check that a version number moved.** `VERSION` had not changed since 0.25 while the page links went on to 0.28. Bump both in the same commit and compare them when a release is made.
+- **A setting that changes the world rebuilds the same flight.** The ring settings call `newFlight` with the same seed and keep the score, so the change shows at once without a new map.
