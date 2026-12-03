@@ -36,13 +36,19 @@ namespace PA {
     const t = Math.min(1, Math.max(0, (noise2(X / 640 + 7.1, Z / 640 - 3.3) - 0.46) / 0.4));
     return t * t * (3 - 2 * t);                       // 0 on the low ground, 1 on the hilltops
   }
+  // Mountain ranges: broad, high ridges well apart (0 in the lowland, 1 on the peaks). Their
+  // flanks are gentle (a wide ramp over a long wavelength), so the slope stays walkable by eye.
+  export function mountainRise(X: number, Z: number): number {
+    const t = Math.min(1, Math.max(0, (noise2(X / 2200 - 41.3, Z / 2200 + 17.9) - 0.62) / 0.3));
+    return t * t * (3 - 2 * t);
+  }
   export function groundAt(X: number, Z: number): number {
     const c01 = (v: number) => Math.min(1, Math.max(0, v));
     const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
     const rise = hillRise(X, Z);
-    const h = 72 * rise + 12 * (small - 0.5) * rise;
-    const seaFade = c01((coastX(Z) - 120 - X) / 220); // 0 at the coast, 1 inland
-    const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 200, Math.max(0, -150 - Z) / 150, Math.max(0, Z - 1400) / 150);
+    const h = 72 * rise + 12 * (small - 0.5) * rise + 230 * mountainRise(X, Z) + 70 * mountainRise(X, Z) * (noise2(X / 420 + 5.5, Z / 420 - 9.1) - 0.5) * 2;
+    const seaFade = c01((coastX(Z) - 120 - X) / 520); // 0 at the coast, 1 inland (a long ramp, so the mountains do not cliff)
+    const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 500, Math.max(0, -150 - Z) / 500, Math.max(0, Z - 1400) / 500);
     return h * seaFade * c01(runwayD);
   }
 
@@ -112,7 +118,7 @@ namespace PA {
 
   export function isLake(X: number, Z: number): boolean {
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - RAIL_X) < 20) return false;
-    return wildValue(X, Z) > LAKE_LEVEL && hillRise(X, Z) === 0;
+    return wildValue(X, Z) > LAKE_LEVEL && hillRise(X, Z) === 0 && mountainRise(X, Z) === 0;
   }
 
   export function isForest(X: number, Z: number): boolean {

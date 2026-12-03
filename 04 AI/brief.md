@@ -173,3 +173,12 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Version: `VERSION` in `config.ts` had stayed at 0.25 since round 19 while the links said 0.28. Main took 0.29 for the stall fix (#14), so this release is 0.30.
 - Checks: 170 flight and rule checks pass (166 before main's 0.29 stall fix) (`npm test`), including the slope limit (steepest about 28°), the level runway, sea and lakes, the ring sizes and heights, and the settings reaching the game.
 - Not verified: hills read best close up and in the chase view. Distant crests fade into the haze, and hills do not block the sky when the camera is low in a valley. Shadows of hills on the ground are not drawn. Check on an iPad.
+
+## Round 23 (convo v0.25 Q1 answered, 0.31): mountains
+
+- Q1 (boost speed): verified by Jimmy, so the 250-knot boost stays.
+- Mountains: `mountainRise` in `world.ts` (a 2200 m value noise, peaks about 300 m, ridge detail at 420 m). About 13% of the map is above 100 m. The steepest flank is about 40°; the sea and runway fades were widened so they do not cliff the peaks.
+- Rock on the upper slopes and steep flanks, snow above about 190 m (`render.ts`, ground painting). Haze fades slower on high ground.
+- The horizon: `updateHorizon` in `render.ts` keeps the highest land on each of 360 bearings, refreshed as the camera moves. Sky rays under it are painted as land, so a range beyond the ground rays shows against the sky. Before this, a peak above the eye line was drawn as sky.
+- Not verified: the look on an iPad; the sky's painted far ridges (`skyColor`) may not match the real ranges.
+- Map contexts (a city base, an island carrier battle) are planned in convo v0.26. Not built yet.

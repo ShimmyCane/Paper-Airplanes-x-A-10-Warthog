@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.30 (2026-12-03: rolling hills (level at the runway, sea and lakes); ring size and height in ⚙️; a 15 % nose hold no longer stalls)';
+    PA.VERSION = '0.31 (2026-12-03: mountain ranges up to about 300 m, with rock and snow; the horizon shows peaks beyond the ground)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -77,13 +77,20 @@ var PA;
         return t * t * (3 - 2 * t); // 0 on the low ground, 1 on the hilltops
     }
     PA.hillRise = hillRise;
+    // Mountain ranges: broad, high ridges well apart (0 in the lowland, 1 on the peaks). Their
+    // flanks are gentle (a wide ramp over a long wavelength), so the slope stays walkable by eye.
+    function mountainRise(X, Z) {
+        const t = Math.min(1, Math.max(0, (noise2(X / 2200 - 41.3, Z / 2200 + 17.9) - 0.62) / 0.3));
+        return t * t * (3 - 2 * t);
+    }
+    PA.mountainRise = mountainRise;
     function groundAt(X, Z) {
         const c01 = (v) => Math.min(1, Math.max(0, v));
         const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
         const rise = hillRise(X, Z);
-        const h = 72 * rise + 12 * (small - 0.5) * rise;
-        const seaFade = c01((coastX(Z) - 120 - X) / 220); // 0 at the coast, 1 inland
-        const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 200, Math.max(0, -150 - Z) / 150, Math.max(0, Z - 1400) / 150);
+        const h = 72 * rise + 12 * (small - 0.5) * rise + 230 * mountainRise(X, Z) + 70 * mountainRise(X, Z) * (noise2(X / 420 + 5.5, Z / 420 - 9.1) - 0.5) * 2;
+        const seaFade = c01((coastX(Z) - 120 - X) / 520); // 0 at the coast, 1 inland (a long ramp, so the mountains do not cliff)
+        const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 500, Math.max(0, -150 - Z) / 500, Math.max(0, Z - 1400) / 500);
         return h * seaFade * c01(runwayD);
     }
     PA.groundAt = groundAt;
@@ -156,7 +163,7 @@ var PA;
     function isLake(X, Z) {
         if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - PA.RAIL_X) < 20)
             return false;
-        return wildValue(X, Z) > PA.LAKE_LEVEL && hillRise(X, Z) === 0;
+        return wildValue(X, Z) > PA.LAKE_LEVEL && hillRise(X, Z) === 0 && mountainRise(X, Z) === 0;
     }
     PA.isLake = isLake;
     function isForest(X, Z) {
@@ -4181,6 +4188,20 @@ var PA;
                 g = 206 * m;
                 b = 112 * m;
             }
+            // High ground: rock on the upper slopes and on steep flanks, snow on the peaks.
+            if (!water && fHill > 60) {
+                const grad = Math.sqrt(fSlopeX * fSlopeX + fSlopeZ * fSlopeZ);
+                const rockT = Math.min(1, Math.max(0, Math.max((fHill - 80) / 70, (grad - 0.3) / 0.25)));
+                const snowT = Math.min(1, Math.max(0, (fHill - 190) / 40));
+                const grit = 0.92 + 0.16 * PA.hash2(Math.floor(X * 0.5), Math.floor(Z * 0.5));
+                const rr = 124 * grit, rg = 116 * grit, rb = 108 * grit;
+                r += (rr - r) * rockT;
+                g += (rg - g) * rockT;
+                b += (rb - b) * rockT;
+                r += (244 - r) * snowT;
+                g += (246 - g) * snowT;
+                b += (250 - b) * snowT;
+            }
             // Fine speckle near the camera (grass blades, gravel, crops).
             if (near > 0 && !water) {
                 const s = (PA.hash2(Math.floor(X * 0.8), Math.floor(Z * 0.8)) - 0.5) * 0.14 * near;
@@ -4221,9 +4242,12 @@ var PA;
                 b += 220 * glint;
             }
         }
-        r += (L.horizon[0] - r) * fog;
-        g += (L.horizon[1] - g) * fog;
-        b += (L.horizon[2] - b) * fog;
+        // High ground stays clearer: the peaks do not fade into the haze as fast as the lowland does.
+        const clear = 1 - 0.7 * Math.min(1, Math.max(0, (fHill - 90) / 120));
+        const fogH = fog * clear;
+        r += (L.horizon[0] - r) * fogH;
+        g += (L.horizon[1] - g) * fogH;
+        b += (L.horizon[2] - b) * fogH;
         return pack(Math.min(255, r), Math.min(255, g), Math.min(255, b));
     }
     // The sky along the unit ray: a gradient, a glow round the sun, the sun itself, far mountains.
@@ -4281,6 +4305,34 @@ var PA;
     let bg = null;
     let bg32 = new Uint32Array(0);
     let halfGround = false; // set when a device is too slow: the ground is painted every other column
+    // The horizon: for each bearing, the highest land (as an angle above the eye) and where it is.
+    // Sky rays that pass under it are land, so a range beyond the ground rays still shows.
+    const HB = 360;
+    const horizAng = new Float32Array(HB), horizD = new Float32Array(HB);
+    let horizX = NaN, horizZ = NaN, horizY = NaN, horizT = -1e9;
+    function updateHorizon(c, t) {
+        if (Math.abs(c.px - horizX) < 40 && Math.abs(c.pz - horizZ) < 40 && Math.abs(c.py - horizY) < 20 && t - horizT < 0.8)
+            return;
+        horizX = c.px;
+        horizZ = c.pz;
+        horizY = c.py;
+        horizT = t;
+        for (let b = 0; b < HB; b++) {
+            const az = (b + 0.5) / HB * Math.PI * 2;
+            const sx = Math.sin(az), sz = Math.cos(az);
+            let best = -10, bd = 0;
+            for (let k = 0; k < 40; k++) {
+                const d = 150 * Math.pow(90, k / 39); // 150 m out to about 13 km, spaced by ratio
+                const ang = Math.atan2(PA.groundAt(c.px + sx * d, c.pz + sz * d) - c.py, d);
+                if (ang > best) {
+                    best = ang;
+                    bd = d;
+                }
+            }
+            horizAng[b] = best;
+            horizD[b] = bd;
+        }
+    }
     function paintBackground(ctx, g, c) {
         // The background is painted per device pixel: WD × HD of them, each a ray through the
         // camera. F is the focal length in device pixels.
@@ -4293,6 +4345,7 @@ var PA;
         const camY = Math.max(1, c.py);
         const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
         const sunX = sunScreen ? sunScreen[0] * PA.RES : 0, sunY = sunScreen ? sunScreen[1] * PA.RES : 0;
+        updateHorizon(c, t);
         for (let y = 0; y < HD; y++) {
             const by = (HD / 2 - (y + 0.5)) / F;
             const r0x = c.fx + by * c.ux, r0y = c.fy + by * c.uy, r0z = c.fz + by * c.uz;
@@ -4329,8 +4382,18 @@ var PA;
                         continue;
                     }
                     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    col = skyColor(dx / len, dy / len, dz / len);
-                    col = skyClouds(c.px, c.py, c.pz, dx / len, dy / len, dz / len, col);
+                    const hd = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+                    const hb = Math.floor((Math.atan2(dx, dz) + Math.PI) / (2 * Math.PI) * HB) % HB;
+                    if (dy / len < horizAng[hb] + 0.002 && horizAng[hb] > -0.5) {
+                        // Under the horizon's land: a range or hill beyond the ground rays, seen against the sky.
+                        const d = horizD[hb];
+                        const hx = c.px + (dx / hd) * d, hz = c.pz + (dz / hd) * d;
+                        col = groundColor(hx, hz, d * len / hd, dx / len, dy / len, dz / len, t);
+                    }
+                    else {
+                        col = skyColor(dx / len, dy / len, dz / len);
+                        col = skyClouds(c.px, c.py, c.pz, dx / len, dy / len, dz / len, col);
+                    }
                 }
                 bg32[row + x] = col;
                 prev = col;

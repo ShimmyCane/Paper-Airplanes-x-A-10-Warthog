@@ -840,15 +840,15 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 // 44. Hills: the land rolls, but it is level at the runway, the coast and the lakes, and it changes gently.
 {
   let maxH = -1e9, minH = 1e9, maxStep = 0;
-  for (let X = -1500; X <= 1200; X += 4) {
-    for (let Z = -200; Z <= 3000; Z += 40) {
+  for (let X = -3000; X <= 1200; X += 4) {
+    for (let Z = -200; Z <= 5000; Z += 40) {
       const h = PA.groundAt(X, Z);
       maxH = Math.max(maxH, h); minH = Math.min(minH, h);
       maxStep = Math.max(maxStep, Math.abs(h - PA.groundAt(X + 4, Z)), Math.abs(h - PA.groundAt(X, Z + 4)));
     }
   }
-  check('hills: there are hills, up to about 75 m, and no hole below the sea', maxH > 25 && maxH < 85 && minH >= 0, 'max ' + maxH.toFixed(1) + ' m, min ' + minH.toFixed(2));
-  check('hills: the slopes are rolling, at most about 30 degrees (under 0.6 m a metre)', maxStep / 4 < 0.6, 'steepest slope ' + (maxStep / 4).toFixed(2));
+  check('mountains: ranges rise to about 300 m, and nothing dips below the sea', maxH > 200 && maxH < 330 && minH >= 0, 'max ' + maxH.toFixed(1) + ' m, min ' + minH.toFixed(2));
+  check('hills: the steepest flank is at most about 40 degrees (under 0.9 m a metre)', maxStep / 4 < 0.9, 'steepest slope ' + (maxStep / 4).toFixed(2));
   check('hills: level at the runway, the start and the coast', PA.groundAt(0, 0) === 0 && PA.groundAt(0, 900) === 0 && PA.groundAt(0, -100) === 0 && PA.groundAt(PA.coastX(0) - 60, 300) === 0 && PA.groundAt(PA.SEA_X + 200, 300) === 0);
   let lakeH = null;
   for (let X = -1200; X < 1000 && lakeH === null; X += 20) for (let Z = 300; Z < 3000 && lakeH === null; Z += 20) if (PA.isLake(X, Z)) lakeH = PA.groundAt(X, Z);

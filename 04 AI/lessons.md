@@ -144,3 +144,10 @@
 - **A held stick gives a steady angle of attack: pitch rate × stick ÷ stability.** With the stick at 15 %, the nose sits about 19° above the flight path at the old tuning, past the 15° stall. Raising stability (the tail's pull back to the path) from 0.5 to 1.0 brings that under the stall with the pull test still stalling.
 - **Turn radius is speed ÷ yaw rate.** At boost (about 128 m/s) a 1.0 rad/s turn circles 130 m; 1.6 rad/s gives about 80 m. Check it with a chord over 90°, not the yaw rate alone.
 - **Idle thrust still runs out of speed in a long climb.** Holding the nose up at idle with the helper off still stalls after several seconds. That is energy, not a gain setting, so the test covers cruise and boost only.
+
+## 2026-12-03 (round 23, mountains and the horizon)
+
+- **A tall feature behind the ground's own rays is invisible.** The ground was painted only where a ray dips below the eye. A peak above the eye line was drawn as sky. Keep the highest land per bearing and paint the sky rays that pass under it.
+- **Check the camera height before blaming the terrain.** A plane at 250 m over a 300 m plateau is above the mountain: the grey plain in the screenshot was the summit. Sample the heights along the line of sight first.
+- **Clamp the fades you multiply the terrain by.** A 200 m runway fade times a 230 m peak gives a 60° cliff. Make the mask's ramp longer than the feature it masks.
+- **Haze hides ranges.** Fade high ground more slowly, or the peaks disappear into the sky colour at 1 km.
