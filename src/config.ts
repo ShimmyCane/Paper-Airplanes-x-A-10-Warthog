@@ -1,6 +1,6 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 namespace PA {
-  export const VERSION = '0.29 (2026-12-03: rolling hills (level at the runway, sea and lakes); ring size and height in ⚙️)';
+  export const VERSION = '0.30 (2026-12-03: rolling hills (level at the runway, sea and lakes); ring size and height in ⚙️; a 15 % nose hold no longer stalls)';
 
   // Internal resolution. The canvas is small on purpose: every pixel is a
   // "pixel-art pixel", and the page scales it up with no smoothing.

@@ -139,3 +139,8 @@
 - **A ray over relief must step onto the ground.** The flat plane intersection is wrong on hills. Two steps (take the height at the hit, re-solve) are enough at these slopes.
 - **Check that a version number moved.** `VERSION` had not changed since 0.25 while the page links went on to 0.28. Bump both in the same commit and compare them when a release is made.
 - **A setting that changes the world rebuilds the same flight.** The ring settings call `newFlight` with the same seed and keep the score, so the change shows at once without a new map.
+## 2026-11-26 (round 22, 15 % pitch and tight turns)
+
+- **A held stick gives a steady angle of attack: pitch rate × stick ÷ stability.** With the stick at 15 %, the nose sits about 19° above the flight path at the old tuning, past the 15° stall. Raising stability (the tail's pull back to the path) from 0.5 to 1.0 brings that under the stall with the pull test still stalling.
+- **Turn radius is speed ÷ yaw rate.** At boost (about 128 m/s) a 1.0 rad/s turn circles 130 m; 1.6 rad/s gives about 80 m. Check it with a chord over 90°, not the yaw rate alone.
+- **Idle thrust still runs out of speed in a long climb.** Holding the nose up at idle with the helper off still stalls after several seconds. That is energy, not a gain setting, so the test covers cruise and boost only.
