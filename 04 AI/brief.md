@@ -182,3 +182,9 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - The horizon: `updateHorizon` in `render.ts` keeps the highest land on each of 360 bearings, refreshed as the camera moves. Sky rays under it are painted as land, so a range beyond the ground rays shows against the sky. Before this, a peak above the eye line was drawn as sky.
 - Not verified: the look on an iPad; the sky's painted far ridges (`skyColor`) may not match the real ranges.
 - Map contexts (a city base, an island carrier battle) are planned in convo v0.26. Not built yet.
+
+## Battle logic (convo v0.27, not built)
+
+- Battles are theatres: two forces with start zones, baked objectives (capture the flag or protect a unit), and waves (first at the start, then every 15 min of battle time while undecided; a battle is expected to last 10 min).
+- Units: Advance, Engage (leading shots), Support (aid an ally under fire within 600 m), fighting retreat below a third of hits, Hold at an objective.
+- Build order and tests are in convo v0.27. The map contexts come first, since the AI needs them.
