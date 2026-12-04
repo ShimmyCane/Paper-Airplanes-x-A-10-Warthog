@@ -1,6 +1,6 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 namespace PA {
-  export const VERSION = '0.32 (2026-12-04: three theatres as levels: a city base with a trench and a flag, an island carrier battle at sea, and a free-for-all that blends them, with battles that wave, support and retreat)';
+  export const VERSION = '0.34 (2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
 
   // Internal resolution. The canvas is small on purpose: every pixel is a
   // "pixel-art pixel", and the page scales it up with no smoothing.

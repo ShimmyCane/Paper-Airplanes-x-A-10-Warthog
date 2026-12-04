@@ -209,8 +209,8 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 // 9f. The missions: ten in order, a return starts under fire, ships and fighters count,
 //     the ground is clear of the road and rail, and the start is clear of targets.
 {
-  check('missions: sixteen (dots, rings, circuit, the ten, then three battles), the calm one first', PA.MISSIONS.length === 16 && PA.MISSIONS[0].wave === 0, 'count ' + PA.MISSIONS.length);
-  check('missions: after sixteen, the list starts again a little harder', PA.missionFor(17).name === 'Dots' && PA.missionFor(17).count === PA.MISSIONS[0].count + 1);
+  check('missions: twenty-one (dots, rings, circuit, the ten, then eight battles), the calm one first', PA.MISSIONS.length === 21 && PA.MISSIONS[0].wave === 0, 'count ' + PA.MISSIONS.length);
+  check('missions: after twenty-one, the list starts again a little harder', PA.missionFor(22).name === 'Dots' && PA.missionFor(22).count === PA.MISSIONS[0].count + 1);
   const base = { mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 0, invincible: 0, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 1, allies: 0 };
 
   const g = new PA.Game(base);
@@ -975,6 +975,68 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   lo.guard = { kind: 'carrier', alive: false, side: 'ours', X: 0, Z: 0 };
   PA.stepBattle(lo, [], 1, hostFor(PA.random(1)));
   check('battles: losing ours carrier loses the island battle', lo.result === 'lost');
+  PA.setTheatre('country');
+}
+
+{
+  // Eight theatres: each one's ground, its zone on the free-for-all map, and the rules of its fight.
+  const hostFor = (rand) => ({
+    rand, plane: { X: 1e6, Z: 1e6, h: 500 },
+    hit: (t, d) => { t.hp -= d; if (t.hp <= 0) t.alive = false; },
+    fire: () => false, puff: () => {}, decided: () => {},
+  });
+  const run = (b, targets, secs) => { for (let i = 0; i < secs && b.result === 'ongoing'; i++) PA.stepBattle(b, targets, 1, hostFor(PA.random(i + 1))); return b; };
+
+  PA.setTheatre('desert');
+  check('theatres: the desert has a flat airstrip at the origin and dunes beyond it', PA.groundAt(0, 0) === 4 && [PA.groundAt(900, 900), PA.groundAt(-700, 500), PA.groundAt(400, -900)].every(h => h > 3 && h < 30), 'strip ' + PA.groundAt(0, 0).toFixed(1));
+  const dz = PA.makeBattles('desert', PA.random(2));
+  check('theatres: the desert convoy has six trucks and a destination', dz.battles[0].kind === 'convoy' && dz.battles[0].convoySide === 'theirs' && dz.targets.filter(t => t.kind === 'truck').length === 6 && !!dz.battles[0].dest);
+  check('theatres: a convoy left alone reaches the town and is lost', run(dz.battles[0], dz.targets.filter(t => t.side !== 'ours'), 600).result === 'lost', 'result ' + dz.battles[0].result);
+  const dz2 = PA.makeBattles('desert', PA.random(2));
+  for (const t of dz2.targets) if (t.kind === 'truck') t.alive = false;   // every truck is stopped on the road
+  check('theatres: a convoy with every truck stopped is won', run(dz2.battles[0], dz2.targets, 60).result === 'won', 'result ' + dz2.battles[0].result);
+
+  PA.setTheatre('mountain');
+  check('theatres: the mountain pass has a valley floor at 40 m and ridges high on either side', PA.groundAt(0, 0) === 40 && (() => { let m = 0; for (let x = -1400; x <= 1400; x += 100) for (let z = -1400; z <= 1400; z += 100) m = Math.max(m, PA.groundAt(x, z)); return m > 200; })());
+  const mp = PA.makeBattles('mountain', PA.random(3));
+  check('theatres: the mountain pass is a flag fight with guns on the slopes', mp.battles[0].kind === 'flag' && mp.targets.some(t => t.kind === 'sam' && t.side === 'theirs'));
+
+  PA.setTheatre('river');
+  check('theatres: the river runs across the map, with bridges on it', PA.groundAt(0, 700) === -1.5 && PA.groundAt(150, 744) === 1.2 && PA.groundAt(0, 0) > 0);
+  const rv = PA.makeBattles('river', PA.random(4));
+  check('theatres: the river crossing has a riverboat that patrols the water', rv.targets.filter(t => t.kind === 'riverboat').length === 1 && rv.battles[0].flag);
+
+  PA.setTheatre('harbour');
+  check('theatres: the harbour has the sea to the east of its quay and land to the west', PA.isSea(1000, 0) && !PA.isSea(-300, 0) && PA.groundAt(1000, 0) === 0 && PA.groundAt(-300, 0) > 0);
+  const hb = PA.makeBattles('harbour', PA.random(5));
+  check('theatres: the harbour escort has three merchant ships and a convoy to get through', hb.battles[0].kind === 'convoy' && hb.battles[0].convoySide === 'ours' && hb.targets.filter(t => t.kind === 'merchant').length === 3);
+  const hbSea = hb.targets.filter(t => t.kind === 'merchant' || t.kind === 'fastboat' || t.kind === 'destroyer');
+  check('theatres: the harbour ships start on the water', hbSea.every(t => PA.isSea(t.X, t.Z)), hbSea.filter(t => !PA.isSea(t.X, t.Z)).length + ' not on water');
+  check('theatres: merchant ships that get through win the harbour escort', run(hb.battles[0], hb.targets.filter(t => t.side === 'ours'), 1500).result === 'won', 'result ' + hb.battles[0].result);
+
+  PA.setTheatre('night');
+  const nb = PA.makeBattles('night', PA.random(6));
+  check('theatres: the night raid has three transformers to destroy, with a searchlight', nb.battles[0].kind === 'raid' && nb.battles[0].raid.length === 3 && nb.targets.filter(t => t.kind === 'searchlight').length === 1);
+  const nb2 = PA.makeBattles('night', PA.random(6));
+  nb2.battles[0].raid.forEach(t => { t.alive = false; });
+  check('theatres: the night raid is won when the transformers are gone', run(nb2.battles[0], nb2.targets, 5).result === 'won');
+
+  // Free-for-all: the eight zones, and seven fights on the map at once.
+  PA.setTheatre('free');
+  const zoneAt = [[0, 0, 'country'], [-1560, 2640, 'city'], [2200, 0, 'island'], [-2800, -2250, 'desert'], [-900, -3400, 'mountain'],
+    [0, 5100, 'river'], [600, -2300, 'harbour'], [-1600, -600, 'night']];
+  check('free-for-all: each theatre lies in its own zone of the map', zoneAt.every(([X, Z, th]) => PA.theatreAt(X, Z) === th), zoneAt.filter(([X, Z, th]) => PA.theatreAt(X, Z) !== th).map(z => z[2]).join(', ') + ' wrong');
+  const fa = PA.makeBattles('free', PA.random(7));
+  check('free-for-all: seven fights, one for each theatre that has one', fa.battles.length === 7 && new Set(fa.battles.map(b => b.id)).size === 7, 'battles ' + fa.battles.length);
+  const fa2 = PA.makeBattles('free', PA.random(7));
+  check('free-for-all: the same seed lays out the same fights', fa2.targets.length === fa.targets.length && fa2.targets.every((t, i) => t.X === fa.targets[i].X && t.Z === fa.targets[i].Z));
+  // A downed plane in a battle flies back into the same fight, not a new mission.
+  PA.setTheatre('country');
+  const bg = new PA.Game({ mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 0, invincible: 0, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 1, allies: 0 }); bg.onSound = () => {};
+  bg.missionNumber = 15; bg.newFlight(9);
+  const before = bg.mission.battles[0], beforeT = before.t;
+  bg.phase = 'crashed'; bg.blink = 0; bg.update(1 / 30);
+  check('battles: a downed plane flies back into the same fight', bg.phase === 'flying' && bg.mission.battles[0] === before && before.result === 'ongoing' && before.t >= beforeT, 'phase ' + bg.phase);
   PA.setTheatre('country');
 }
 

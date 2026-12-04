@@ -46,7 +46,7 @@ namespace PA {
   // The countryside is the default. A level may be a city base or an island sea; the free-for-all
   // puts all of them on one map, in zones that meet at wandering edges. THEATRE.active is set by the
   // flight that is running, so the ground, the sea and the painting all follow it.
-  export type Theatre = 'country' | 'city' | 'island' | 'free';
+  export type Theatre = 'country' | 'city' | 'island' | 'free' | 'desert' | 'mountain' | 'river' | 'harbour' | 'night';
   export const THEATRE: { active: Theatre } = { active: 'country' };
   export function setTheatre(t: Theatre): void { THEATRE.active = t; }
   export const CITY_ZONE = { x0: -2400, x1: -800, z0: 2500, z1: 6000 };   // free-for-all: the city block
@@ -59,7 +59,10 @@ namespace PA {
     if (a !== 'free') return a;
     const w = noise2(Z / 300 + 3.3, X / 300 - 1.1) * 240 - 120;   // the zone edges wander by up to 120 m
     if (X > ISLAND_ZONE_X + w) return 'island';
-    if (X > CITY_ZONE.x0 - w && X < CITY_ZONE.x1 + w && Z > CITY_ZONE.z0 - w && Z < CITY_ZONE.z1 + w) return 'city';
+    for (const th of ZONE_ORDER) {
+      const r = ZONE_RECT[th];
+      if (X > r.x0 - w && X < r.x1 + w && Z > r.z0 - w && Z < r.z1 + w) return th;
+    }
     return 'country';
   }
 
@@ -76,10 +79,8 @@ namespace PA {
     return THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
   }
 
-  export function groundAt(X: number, Z: number): number {
-    const th = theatreAt(X, Z);
-    if (th === 'city') return 0;
-    if (th === 'island') return islandH(X, Z);
+  // The countryside's own height: hills, mountains, the sea fade and the runway flatten.
+  function countryBase(X: number, Z: number): number {
     const c01 = (v: number) => Math.min(1, Math.max(0, v));
     const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
     const rise = hillRise(X, Z);
@@ -87,6 +88,17 @@ namespace PA {
     const seaFade = c01((coastX(Z) - 120 - X) / 520); // 0 at the coast, 1 inland (a long ramp, so the mountains do not cliff)
     const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 500, Math.max(0, -150 - Z) / 500, Math.max(0, Z - 1400) / 500);
     return h * seaFade * c01(runwayD);
+  }
+
+  export function groundAt(X: number, Z: number): number {
+    const th = theatreAt(X, Z);
+    if (th === 'island') return islandH(X, Z);
+    const base = countryBase(X, Z);
+    if (isCountryTh(th)) return base;
+    // A zone's own ground fades into the countryside over its edge.
+    const w = zoneWeight(th, X, Z);
+    const z = zoneGround(th, X, Z);
+    return w >= 1 ? z : w * z + (1 - w) * base;
   }
 
   // A repeatable pseudo-random number from a cell (so the same place always looks the same).
@@ -120,7 +132,8 @@ namespace PA {
   export function isSea(X: number, Z = 0): boolean {
     const th = theatreAt(X, Z);
     if (th === 'island') return islandH(X, Z) < 0.5;
-    if (th === 'city') return false;
+    if (th === 'city' || th === 'desert' || th === 'mountain' || th === 'river') return false;
+    if (th === 'harbour') { const o = originOf('harbour'); return X - o.x > quayU(Z - o.z); }
     return X > coastX(Z);
   }
 
@@ -157,13 +170,13 @@ namespace PA {
   }
 
   export function isLake(X: number, Z: number): boolean {
-    if (theatreAt(X, Z) !== 'country') return false;
+    if (!isCountryTh(theatreAt(X, Z))) return false;
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - RAIL_X) < 20) return false;
     return wildValue(X, Z) > LAKE_LEVEL && hillRise(X, Z) === 0 && mountainRise(X, Z) === 0;
   }
 
   export function isForest(X: number, Z: number): boolean {
-    if (theatreAt(X, Z) !== 'country') return false;
+    if (!isCountryTh(theatreAt(X, Z))) return false;
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 16 || Math.abs(X - RAIL_X) < 10) return false;
     const w = wildValue(X, Z);
     return w > FOREST_LEVEL && w < LAKE_LEVEL - 0.02;
@@ -173,7 +186,7 @@ namespace PA {
     if (isSea(X, Z)) return 'sea';
     const th = theatreAt(X, Z);
     if (th === 'city') return 'town';
-    if (th === 'island') return 'army';
+    if (th === 'island' || (th !== 'country' && th !== 'night')) return 'army';
     if (isLake(X, Z)) return 'lake';
     if (isForest(X, Z)) return 'forest';
     const r = regionValue(X, Z);
@@ -223,7 +236,12 @@ namespace PA {
     ally:       { r: 3.0, height: 2.5, hp: 1, points: -300, group: 'air' },
     // The battle units (level and free-for-all fights). Several hits to sink the big ones.
     flag:       { r: 6, height: 7, hp: 1, points: 0, group: 'army' },   // a marker: nothing fires at it
-    bunker:     { r: 4, height: 2.8, hp: 4, points: 150, hostile: true, group: 'army', gun: { range: 520, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
+    bunker:     { r: 4, height: 2.8, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 400, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
+    transformer: { r: 5, height: 5, hp: 3, points: 300, hostile: true, group: 'army' },
+    searchlight: { r: 2.5, height: 7, hp: 2, points: 120, hostile: true, group: 'army', gun: { range: 650, cool: 2.2, speed: 300, type: 'mg', dmg: 4, elev: 1.4, spread: 0.04 } },
+    riverboat:  { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+    fastboat:   { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+    merchant:   { r: 6, height: 5, hp: 4, points: 0, group: 'port' },
     carrier:    { r: 14, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
     battleship: { r: 12, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
     destroyer:  { r: 6, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
@@ -289,7 +307,12 @@ namespace PA {
   export interface Battle {
     id: number;
     name: string;
-    kind: 'flag' | 'sink';
+    kind: 'flag' | 'sink' | 'convoy' | 'raid';
+    wave: 'tanks' | 'boats';                   // what a fresh wave is made of
+    goal: [number, number];                    // where the waves drive to
+    convoySide?: 'ours' | 'theirs';            // convoy: whose convoy it is (theirs must not arrive; ours must)
+    dest?: [number, number];                   // convoy: where it is going
+    raid?: Target[];                           // raid: the targets to destroy
     t: number;                                 // battle time, seconds
     nextWave: number;                          // battle time of the next wave
     waves: number;                             // waves launched so far, the first one included
@@ -458,7 +481,12 @@ namespace PA {
     // The theatres, one at a time: the city base, then the island sea, then all of them together.
     { name: 'City Base', sunStart: 15.6, brief: 'Your airbase in the city. Take the trench to the north: its flag is in the middle, with bunkers either side. Allies drive with you. Reinforcements come every fifteen minutes.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'city' },
     { name: 'Island Battle', sunStart: 10.4, brief: 'A carrier battle at sea. Sink their carrier before they sink yours. Battleships and destroyers on both sides; big ships take several hits.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'island' },
-    { name: 'Free-for-All', sunStart: 12.8, brief: 'Everything at once: the city base to the west, the countryside, and the island sea to the east. Win both battles.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'free' },
+    { name: 'Desert Convoy', sunStart: 9.8, brief: 'A convoy of trucks is driving to the town across the dunes, with escorts. Stop it before it arrives. SAM sites on the dunes.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'desert' },
+    { name: 'Mountain Pass', sunStart: 13.2, brief: 'Take the pass in the valley, with ridges high on both sides. Their guns are on the slopes and their tanks hold the flag.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'mountain' },
+    { name: 'River Crossing', sunStart: 8.6, brief: 'Cross the river at the bridges and take the flag on the far bank. Their boats patrol the water.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'river' },
+    { name: 'Night Raid', sunStart: 21.3, brief: 'At night, destroy the three transformers at the power station. Searchlights follow you, and reinforcements come.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'night' },
+    { name: 'Harbour Escort', sunStart: 16.4, brief: 'Escort the merchant ships out of the harbour. Their fast boats come from the east: keep the convoy alive until it clears the harbour.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'harbour' },
+    { name: 'Free-for-All', sunStart: 12.8, brief: 'Everything at once: all eight theatres on one map, the city, the desert, the mountains, the river, the night, the harbour, the island sea and the countryside. Win every battle.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'free' },
   ];
 
   // The spec for mission number n (from 1). After the list, it starts again, a little harder.

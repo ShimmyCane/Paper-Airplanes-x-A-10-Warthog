@@ -16,6 +16,7 @@
   "files": [
     "src/config.ts",
     "src/world.ts",
+    "src/theatres.ts",
     "src/battle.ts",
     "src/light.ts",
     "src/voxel.ts",

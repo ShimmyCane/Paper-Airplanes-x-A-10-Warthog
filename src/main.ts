@@ -564,10 +564,20 @@ namespace PA {
     if (bs.length === 0) return 'Mission ' + g.missionNumber;
     if (bs.every(b => b.result === 'won')) return 'Victory! The fight is ours.';
     if (bs.some(b => b.result === 'lost')) return 'Defeat. Flying the fight again.';
+    // Many fights on one map (the free-for-all): a count, not a line for each.
+    if (bs.length > 2) {
+      const won = bs.filter(b => b.result === 'won').length;
+      return won + ' of ' + bs.length + ' fights won · ' + Math.floor(bs[0].t / 60) + ' min · wave ' + Math.max(...bs.map(b => b.waves));
+    }
     const parts = bs.map(b => {
       if (b.result === 'won') return 'won';
       if (b.kind === 'flag' && b.flag) return 'flag ' + Math.round(((b.flag.control + 45) / 90) * 100) + '% ours';
       if (b.target) return 'their carrier ' + Math.max(0, b.target.hp) + ' of ' + (b.target.maxHp ?? b.target.hp) + ' hits';
+      if (b.kind === 'raid' && b.raid) return b.raid.filter(t => t.alive).length + ' of ' + b.raid.length + ' transformers left';
+      if (b.kind === 'convoy' && b.convoySide) {
+        const left = g.mission.targets.filter(t => t.bid === b.id && t.side === b.convoySide && t.alive && PA.CONVOY_KINDS.includes(t.kind)).length;
+        return b.convoySide === 'theirs' ? 'convoy ' + left + ' to stop' : 'merchants ' + left + ' to get through';
+      }
       return 'battle';
     });
     return parts.join(' · ') + ' · ' + Math.floor(bs[0].t / 60) + ' min · wave ' + bs[0].waves;
