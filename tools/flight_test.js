@@ -1004,7 +1004,7 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   PA.setTheatre('river');
   check('theatres: the river runs across the map, with bridges on it', PA.groundAt(0, 700) === -1.5 && PA.groundAt(150, 744) === 1.2 && PA.groundAt(0, 0) > 0);
   const rv = PA.makeBattles('river', PA.random(4));
-  check('theatres: the river crossing has two riverboats that patrol the water', rv.targets.filter(t => t.kind === 'riverboat').length === 2 && rv.battles[0].flag);
+  check('theatres: the river crossing has a riverboat that patrols the water', rv.targets.filter(t => t.kind === 'riverboat').length === 1 && rv.battles[0].flag);
 
   PA.setTheatre('harbour');
   check('theatres: the harbour has the sea to the east of its quay and land to the west', PA.isSea(1000, 0) && !PA.isSea(-300, 0) && PA.groundAt(1000, 0) === 0 && PA.groundAt(-300, 0) > 0);
@@ -1016,7 +1016,7 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 
   PA.setTheatre('night');
   const nb = PA.makeBattles('night', PA.random(6));
-  check('theatres: the night raid has three transformers to destroy, with searchlights', nb.battles[0].kind === 'raid' && nb.battles[0].raid.length === 3 && nb.targets.filter(t => t.kind === 'searchlight').length === 4);
+  check('theatres: the night raid has three transformers to destroy, with a searchlight', nb.battles[0].kind === 'raid' && nb.battles[0].raid.length === 3 && nb.targets.filter(t => t.kind === 'searchlight').length === 1);
   const nb2 = PA.makeBattles('night', PA.random(6));
   nb2.battles[0].raid.forEach(t => { t.alive = false; });
   check('theatres: the night raid is won when the transformers are gone', run(nb2.battles[0], nb2.targets, 5).result === 'won');
@@ -1030,6 +1030,13 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   check('free-for-all: seven fights, one for each theatre that has one', fa.battles.length === 7 && new Set(fa.battles.map(b => b.id)).size === 7, 'battles ' + fa.battles.length);
   const fa2 = PA.makeBattles('free', PA.random(7));
   check('free-for-all: the same seed lays out the same fights', fa2.targets.length === fa.targets.length && fa2.targets.every((t, i) => t.X === fa.targets[i].X && t.Z === fa.targets[i].Z));
+  // A downed plane in a battle flies back into the same fight, not a new mission.
+  PA.setTheatre('country');
+  const bg = new PA.Game({ mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 0, invincible: 0, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 1, allies: 0 }); bg.onSound = () => {};
+  bg.missionNumber = 15; bg.newFlight(9);
+  const before = bg.mission.battles[0], beforeT = before.t;
+  bg.phase = 'crashed'; bg.blink = 0; bg.update(1 / 30);
+  check('battles: a downed plane flies back into the same fight', bg.phase === 'flying' && bg.mission.battles[0] === before && before.result === 'ongoing' && before.t >= beforeT, 'phase ' + bg.phase);
   PA.setTheatre('country');
 }
 

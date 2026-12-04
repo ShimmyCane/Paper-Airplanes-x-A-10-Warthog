@@ -93,10 +93,10 @@ namespace PA {
     out.push(target('hangar', ox - 200, oz - 60, rand));
     out.push(target('fuel', ox - 120, oz - 100, rand));
     // The trench: bunkers, two guns and three tanks holding the line, and the flag.
-    for (const dx of [-240, -120, 120, 240]) out.push(unit('bunker', 'theirs', [ox + dx, tz + 5], id, rand));
-    for (const dx of [-60, 0, 60]) out.push(unit('tank_mbt', 'theirs', [ox + dx, tz + 40], id, rand));
+    for (const dx of [-100, 100]) out.push(unit('bunker', 'theirs', [ox + dx, tz + 5], id, rand));
+    for (const dx of [0]) out.push(unit('tank_mbt', 'theirs', [ox + dx, tz + 40], id, rand));
     out.push(unit('flak', 'theirs', [ox - 140, tz + 60], id, rand));
-    out.push(unit('sam', 'theirs', [ox + 140, tz + 60], id, rand));
+    out.push(unit('flak', 'theirs', [ox + 140, tz + 60], id, rand));
     const flag: Target = { kind: 'flag', X: ox, Z: tz - 20, alive: true, points: 0, hp: 1, cool: 0 };
     out.push(flag);
     // Our start: out of the airbase, onto the boulevard. Ours drive up to the trench.
@@ -105,7 +105,7 @@ namespace PA {
     out.push(unit('tank_mbt', 'ours', [sx - 14, sz - 20], id, rand, [[ox, tz - 40]]));
     out.push(unit('tank_light', 'ours', [sx + 14, sz - 20], id, rand, [[ox + 14, tz - 40]]));
     out.push(unit('apc', 'ours', [ox + 80, oz + 200], id, rand, [[ox + 28, tz - 40]]));
-    out.push(unit('flak', 'ours', [ox + 80, oz + 230], id, rand));
+    out.push(unit('tank_light', 'ours', [ox + 80, oz + 230], id, rand, [[ox + 42, tz - 40]]));
     return {
       id, name: 'City base', kind: 'flag', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
       wave: 'tanks', goal: [ox, tz - 20],
@@ -164,7 +164,7 @@ namespace PA {
     out.push(unit('tank_mbt', 'ours', [sx + 20, sz - 20], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
     out.push(unit('tank_light', 'ours', [sx - 20, sz - 20], id, rand, [[ox + 40, oz - 300], [ox - 40, oz + 100]]));
     out.push(unit('apc', 'ours', [sx + 40, sz - 40], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
-    out.push(unit('flak', 'ours', [sx + 60, sz - 70], id, rand));
+    out.push(unit('tank_light', 'ours', [sx + 60, sz - 70], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
     return {
       id, name: 'Desert convoy', kind: 'convoy', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
       convoySide: 'theirs', dest, wave: 'tanks', goal: [ox - 150, oz + 300],
@@ -178,7 +178,6 @@ namespace PA {
     const ox = o.x, oz = o.z;
     const fx = ox, fz = oz + 60;
     out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 260], id, rand));
-    out.push(unit('tank_mbt', 'theirs', [ox + 60, oz + 260], id, rand));
     out.push(unit('tank_light', 'theirs', [ox - 16, oz + 92], id, rand));
     out.push(unit('bunker', 'theirs', [ox - 120, oz + 120], id, rand));
     out.push(unit('bunker', 'theirs', [ox + 120, oz + 120], id, rand));
@@ -190,6 +189,8 @@ namespace PA {
     out.push(unit('tank_mbt', 'ours', [sx - 40, sz], id, rand, [[fx - 30, fz - 20]]));
     out.push(unit('tank_mbt', 'ours', [sx + 40, sz], id, rand, [[fx + 30, fz - 20]]));
     out.push(unit('tank_light', 'ours', [sx, sz - 30], id, rand, [[fx, fz - 30]]));
+    out.push(unit('tank_light', 'ours', [sx - 80, sz - 30], id, rand, [[fx - 40, fz - 30]]));
+    out.push(unit('tank_light', 'ours', [sx + 80, sz - 30], id, rand, [[fx + 40, fz - 30]]));
     out.push(unit('apc', 'ours', [sx, sz - 60], id, rand, [[fx, fz - 40]]));
     return {
       id, name: 'Mountain pass', kind: 'flag', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
@@ -205,14 +206,12 @@ namespace PA {
     const ox = o.x, oz = o.z;
     const fx = ox, fz = oz + 960;
     out.push(unit('bunker', 'theirs', [ox - 120, oz + 1040], id, rand));
-    out.push(unit('bunker', 'theirs', [ox + 120, oz + 1040], id, rand));
     out.push(unit('tank_mbt', 'theirs', [ox - 40, oz + 1000], id, rand));
     out.push(unit('tank_light', 'theirs', [ox + 15, oz + 975], id, rand));
     out.push(unit('flak', 'theirs', [ox + 200, oz + 1000], id, rand));
     out.push(unit('sam', 'theirs', [ox - 200, oz + 1080], id, rand));
     const patrol = (u: number): [number, number] => [ox + u, oz + riverV(u)];
     out.push(unit('riverboat', 'theirs', patrol(-200), id, rand, [patrol(-300), patrol(300)]));
-    out.push(unit('riverboat', 'theirs', patrol(200), id, rand, [patrol(300), patrol(-300)]));
     const flag: Target = { kind: 'flag', X: fx, Z: fz, alive: true, points: 0, hp: 1, cool: 0 };
     out.push(flag);
     const sz = oz - 300;
@@ -239,11 +238,7 @@ namespace PA {
       out.push(t);
     }
     out.push(unit('searchlight', 'theirs', [ox - 300, oz + 450], id, rand));
-    out.push(unit('searchlight', 'theirs', [ox + 300, oz + 450], id, rand));
-    out.push(unit('searchlight', 'theirs', [ox - 260, oz + 900], id, rand));
-    out.push(unit('searchlight', 'theirs', [ox + 260, oz + 900], id, rand));
     out.push(unit('flak', 'theirs', [ox - 200, oz + 760], id, rand));
-    out.push(unit('flak', 'theirs', [ox + 200, oz + 760], id, rand));
     out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 820], id, rand));
     out.push(unit('tank_light', 'theirs', [ox + 60, oz + 820], id, rand));
     const sz = oz - 300;
@@ -435,24 +430,36 @@ namespace PA {
       } else if (mover === 'road' || mover === 'boat') {
         if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.8) advanceRoute(u, dt);
       } else if (mover === 'sea') {
-        if (u.route) {
-          if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7) seaRoute(u, dt);
-        } else {
-          const goal = seaGoal(b, u);
-          const speed = SEA_SPEED[u.kind] ?? 0;
-          if (goal && speed > 0 && (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7)) seaStep(u, goal.X, goal.Z, speed, dt);
+        // Along its route first; once it has finished, it steers for its goal (the enemy carrier, in a sink).
+        const onRoute = !!u.route && u.ri !== undefined && u.ri < u.route.length;
+        if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7) {
+          if (onRoute) seaRoute(u, dt);
+          else {
+            const goal = seaGoal(b, u);
+            const speed = SEA_SPEED[u.kind] ?? 0;
+            if (goal && speed > 0) seaStep(u, goal.X, goal.Z, speed, dt);
+          }
         }
       }
 
-      // Fire: at the target if there is one, otherwise at the plane when it is in reach.
-      if (tgt) {
+      // Fire. An enemy shoots the plane when the plane is in its reach and nearer than its target: the
+      // plane draws the fire away from our units. Otherwise it fires at its target, or at the plane if
+      // there is none in reach. Our units never fire at the plane. Anti-aircraft guns (flak, SAM) fire
+      // only at the plane: they do not shoot at tanks or ships.
+      const planeD = Math.hypot(host.plane.X - u.X, host.plane.Z - u.Z);
+      const tgtD = tgt ? Math.hypot(tgt.X - u.X, tgt.Z - u.Z) : Infinity;
+      if (gun.type === 'flak' || gun.type === 'sam') {
+        if (u.side === 'theirs' && planeD <= gun.range && u.cool <= 0 && host.fire(u, gun)) u.cool = gun.cool * (0.7 + host.rand() * 0.6);
+      } else if (u.side === 'theirs' && planeD <= gun.range && planeD < tgtD) {
+        if (u.cool <= 0 && host.fire(u, gun)) u.cool = gun.cool * (0.7 + host.rand() * 0.6);
+      } else if (tgt) {
         if (mover !== 'road' || !u.route) u.vH = Math.atan2(tgt.X - u.X, tgt.Z - u.Z);
-        if (u.cool <= 0 && Math.hypot(tgt.X - u.X, tgt.Z - u.Z) <= gun.range) {
+        if (u.cool <= 0 && tgtD <= gun.range) {
           u.cool = gun.cool * (0.7 + host.rand() * 0.6);
           if (host.rand() < HIT_CHANCE) host.hit(tgt, 1);
           else host.puff(tgt.X, tgt.Z);
         }
-      } else if (u.cool <= 0 && host.fire(u, gun)) {
+      } else if (u.side === 'theirs' && u.cool <= 0 && host.fire(u, gun)) {
         u.cool = gun.cool * (0.7 + host.rand() * 0.6);
       }
     }

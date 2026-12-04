@@ -1,6 +1,6 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 namespace PA {
-  export const VERSION = '0.33 (2026-12-04: five more theatres as levels: a desert convoy, a mountain pass, a river crossing, a night raid and a harbour escort; the free-for-all now holds all eight theatres)';
+  export const VERSION = '0.34 (2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
 
   // Internal resolution. The canvas is small on purpose: every pixel is a
   // "pixel-art pixel", and the page scales it up with no smoothing.

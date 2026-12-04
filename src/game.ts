@@ -413,8 +413,11 @@ namespace PA {
       this.dazzle = Math.max(0, this.dazzle - dt * DAZZLE_DECAY);
 
       if (this.phase === 'crashed') {
-        // A full reset: the plane is restocked and the mission starts again.
-        if (this.blink <= 0) this.newFlight(this.seed + 1, true, true);
+        // A battle goes on: the plane is repaired and flies back up from the airbase into the same fight.
+        // Any other mission is a full reset: the plane is restocked and the mission starts again.
+        if (this.blink > 0) return;
+        if (this.missionSpec.goal === 'battle') this.backIntoBattle();
+        else this.newFlight(this.seed + 1, true, true);
         return;
       }
       if (this.phase !== 'flying') return;
@@ -726,6 +729,14 @@ namespace PA {
         this.boomIn = 1 + this.rand() * 1.5;
         this.thunderIn = 6 + this.rand() * 10;
       }
+    }
+
+    // A downed plane in a battle: repaired, back up from the airbase, and the fight carries on.
+    private backIntoBattle(): void {
+      this.phase = 'flying';
+      this.hull = 100;
+      this.blink = 0;
+      this.plane.start(0, 0, groundAt(0, 0) + 80, 90, 0, 0, CRUISE_THROTTLE);
     }
 
     // Finishing a mission (or the End mission button): the next one starts, fully restocked.

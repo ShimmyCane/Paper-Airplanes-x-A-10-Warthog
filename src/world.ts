@@ -236,7 +236,7 @@ namespace PA {
     ally:       { r: 3.0, height: 2.5, hp: 1, points: -300, group: 'air' },
     // The battle units (level and free-for-all fights). Several hits to sink the big ones.
     flag:       { r: 6, height: 7, hp: 1, points: 0, group: 'army' },   // a marker: nothing fires at it
-    bunker:     { r: 4, height: 2.8, hp: 4, points: 150, hostile: true, group: 'army', gun: { range: 520, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
+    bunker:     { r: 4, height: 2.8, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 400, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
     transformer: { r: 5, height: 5, hp: 3, points: 300, hostile: true, group: 'army' },
     searchlight: { r: 2.5, height: 7, hp: 2, points: 120, hostile: true, group: 'army', gun: { range: 650, cool: 2.2, speed: 300, type: 'mg', dmg: 4, elev: 1.4, spread: 0.04 } },
     riverboat:  { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
