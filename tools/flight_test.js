@@ -948,6 +948,14 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   check('battles: a carrier takes more than one hit', ib.target.maxHp > 1 || ib.target.hp > 1, 'hp ' + ib.target.hp);
   const shipKinds = ['carrier', 'battleship', 'destroyer', 'sam_ship'];
   const ships = isl.targets.filter(t => shipKinds.includes(t.kind));
+  // What each kind may shoot at: AA guns and searchlights only the plane; tanks not ships; ships not tanks.
+  const gunOf = k => PA.KINDS[k].gun;
+  const hitsOk = (a, b) => PA.canHit({ kind: a }, { kind: b }, gunOf(a));
+  check('battles: flak, SAM and searchlights shoot only at the plane', !hitsOk('flak', 'tank_mbt') && !hitsOk('sam', 'tank_light') && !hitsOk('searchlight', 'tank_mbt') && !hitsOk('sam_ship', 'destroyer'));
+  check('battles: tanks hit the ground and river boats, not ships at sea', hitsOk('tank_mbt', 'bunker') && hitsOk('apc', 'riverboat') && !hitsOk('tank_mbt', 'destroyer') && !hitsOk('tank_light', 'carrier'));
+  check('battles: bunkers hit tanks and boats, not ships', hitsOk('bunker', 'tank_mbt') && hitsOk('bunker', 'riverboat') && !hitsOk('bunker', 'battleship'));
+  check('battles: ships hit ships and shore positions, not tanks inland', hitsOk('destroyer', 'carrier') && hitsOk('carrier', 'flak') && !hitsOk('battleship', 'tank_mbt'));
+  check('battles: river boats hit the bank', hitsOk('riverboat', 'tank_mbt') && hitsOk('riverboat', 'bunker'));
   check('battles: ships are on the water', ships.length > 0 && ships.every(t => PA.isSea(t.X, t.Z)), ships.filter(t => !PA.isSea(t.X, t.Z)).length + ' not on water of ' + ships.length);
 
   // A fight that is still on after ten minutes brings a fresh wave every fifteen.
