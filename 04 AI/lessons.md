@@ -166,3 +166,16 @@
 - **An unarmed unit needs its own movement path.** The battle loop skipped anything with no gun, so the trucks never drove. The convoy test caught it.
 - **Soak-test every level headless, not only the tests.** A long run of each level found no exceptions, and showed that one fight (the night raid) stalls without the player's help. That is a balance question for a play-test, not a bug.
 
+
+## 2026-12-04 (round 26, battle balance for a passive pilot)
+
+- **Measure the balance with a stand-in player before tuning by feel.** `tools/battle_balance.js` flies a passive pilot in a loop, draws fire and never shoots, over several seeds per level. It gives won/lost counts, time, hits and surviving units, so each change has a number behind it.
+- **Trace one fight before changing numbers.** Most of the losses came from the layout, not the stats: the flak and SAM guns fired at tanks 650 to 1100 m away, so our units died before they could fire back. Sampling unit positions and hit points over time showed that; changing a stat alone would not have.
+- **Anti-aircraft guns shoot only at aircraft.** Flak and SAMs now fire only at the plane, which also fits how the guns work. The ground fight then depends on the tanks, bunkers and boats.
+- **A stale build hides a fix.** A test that failed after a change was running the old compiled script. Rebuild and compare the build time with the source time before debugging the logic.
+- **Dead units leave the list.** The game removes destroyed targets from the array, so a trace that looks for "dead" entries never sees them. Count the living units per side instead.
+- **A stall at the time limit is a finding.** Fights that time out at 30 minutes show no winner on either side. Count surviving units, not just the flag, to see whether the attack is stuck or being beaten.
+- **Thin the defence before buffing the attack.** Bunkers at 2 hit points, one trench tank, one searchlight: each removal flipped a level from no wins to most wins, while adding units to our side did less.
+- **Keep the test in step with the layout.** Two checks asserted the old counts (two riverboats, two searchlights) and failed after the change. Update the assertions with the layout, and say so in the commit.
+- **Unsolved: a stalemate at the trench and the river.** The City base and the river crossing still lose for a passive pilot: our units arrive one at a time and die at the bunkers and the bridges. The next lever is the shared wave timing, which affects every flag fight, so it needs a decision first.
+- **Free-for-All counts a win only when all seven fights are won.** That rule makes the eight-zone map far harder than any one level. Decide whether the rule should change before tuning the zones further.
