@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.34 (2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
+    PA.VERSION = '0.35 (2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -730,6 +730,24 @@ var PA;
     };
     const SEA_SPEED = { destroyer: 11, sam_ship: 9, battleship: 7, carrier: 0, fastboat: 9 };
     const RETREATS = (k) => k === 'tank_mbt' || k === 'tank_light' || k === 'apc' || k === 'destroyer' || k === 'sam_ship';
+    // What a unit may shoot at, by its strengths and weaknesses. Anti-aircraft guns (flak, SAM) and
+    // searchlights shoot only at the plane. Tanks and armoured cars hit the ground and river boats, never
+    // ships at sea. Bunkers and other static guns hit the ground and boats, never ships. Ships hit ships,
+    // boats and shore positions, never tanks inland. River boats hit the bank as well.
+    function canHit(u, e, gun) {
+        if (gun.type === 'flak' || gun.type === 'sam' || u.kind === 'searchlight')
+            return false;
+        const m = MOVERS[e.kind];
+        if (!m)
+            return false;
+        const mover = MOVERS[u.kind];
+        if (mover === 'sea')
+            return m !== 'road';
+        if (mover === 'boat')
+            return true;
+        return m !== 'sea';
+    }
+    PA.canHit = canHit;
     // The nearest water (or land) to a point, found by a ring search: a planned position that falls on the
     // wrong surface is moved to the closest right one.
     function nearSea(X, Z) {
@@ -1122,7 +1140,7 @@ var PA;
             if (u.bstate !== 'retreat' && RETREATS(u.kind) && u.hp <= ((_d = u.maxHp) !== null && _d !== void 0 ? _d : 1) * RETREAT_AT)
                 u.bstate = 'retreat';
             // The target: the one it is already on, or the nearest enemy in reach, or one a friend close by is on.
-            const inReach = (e) => e.alive && e.side !== u.side && e.bstate !== 'rest' && Math.hypot(e.X - u.X, e.Z - u.Z) <= gun.range;
+            const inReach = (e) => e.alive && e.side !== u.side && e.bstate !== 'rest' && canHit(u, e, gun) && Math.hypot(e.X - u.X, e.Z - u.Z) <= gun.range;
             let tgt = u.engage && inReach(u.engage) ? u.engage : undefined;
             if (!tgt) {
                 let best = Infinity;
@@ -1180,7 +1198,7 @@ var PA;
             // only at the plane: they do not shoot at tanks or ships.
             const planeD = Math.hypot(host.plane.X - u.X, host.plane.Z - u.Z);
             const tgtD = tgt ? Math.hypot(tgt.X - u.X, tgt.Z - u.Z) : Infinity;
-            if (gun.type === 'flak' || gun.type === 'sam') {
+            if (gun.type === 'flak' || gun.type === 'sam' || u.kind === 'searchlight') {
                 if (u.side === 'theirs' && planeD <= gun.range && u.cool <= 0 && host.fire(u, gun))
                     u.cool = gun.cool * (0.7 + host.rand() * 0.6);
             }

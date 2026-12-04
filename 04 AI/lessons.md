@@ -179,3 +179,9 @@
 - **Keep the test in step with the layout.** Two checks asserted the old counts (two riverboats, two searchlights) and failed after the change. Update the assertions with the layout, and say so in the commit.
 - **Unsolved: a stalemate at the trench and the river.** The City base and the river crossing still lose for a passive pilot: our units arrive one at a time and die at the bunkers and the bridges. The next lever is the shared wave timing, which affects every flag fight, so it needs a decision first.
 - **Free-for-All counts a win only when all seven fights are won.** That rule makes the eight-zone map far harder than any one level. Decide whether the rule should change before tuning the zones further.
+
+## 2026-12-04 (round 27, what each unit may shoot at)
+
+- **Give every unit a target list, not just a gun.** `canHit(attacker, target)` decides what each kind may shoot: flak, SAM and searchlights only the plane; tanks the ground and boats but never ships; bunkers the ground and boats; ships ships, boats and shore positions but not tanks inland; river boats the bank too. Strengths and weaknesses then come from the layout, and a test pins each row.
+- **One rule in one place.** The reach check that picks a target and the support check both read `canHit`, so no unit can lock on to something it should not fire at.
+- **Balance numbers move with the rule.** Plane-only searchlights made Night Raid quicker (6 of 6, about 67 s instead of 370 s); the other levels did not move, so the harness shows which change did what.
