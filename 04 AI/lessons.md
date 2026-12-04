@@ -151,3 +151,11 @@
 - **Check the camera height before blaming the terrain.** A plane at 250 m over a 300 m plateau is above the mountain: the grey plain in the screenshot was the summit. Sample the heights along the line of sight first.
 - **Clamp the fades you multiply the terrain by.** A 200 m runway fade times a 230 m peak gives a 60° cliff. Make the mask's ramp longer than the feature it masks.
 - **Haze hides ranges.** Fade high ground more slowly, or the peaks disappear into the sky colour at 1 km.
+
+## 2026-12-04 (round 24, three theatres and battles)
+
+- **A capture ring must reach where the capturers stop.** The flag ring was 14 m and our units stopped 20 m short, so nobody counted and the flag never moved. The test caught it: a unit that is never in the ring is a layout bug, not a timing one. Check the stop point against the radius when laying out.
+- **A gate set in one place can drop the other.** Checking that the level's theatre switches back to the countryside needed `setTheatre` in `newFlight` and the countryside spawns gated off in `keepTargets`, both reading the same mission spec.
+- **Use one shape for the same field on different units.** `stateT` was declared twice (fighters and battle units); one declaration with a comment covers both, and the compiler flags the second.
+- **Give a screenshot the level's own number.** `missionFor` maps 17 back to the first level, so the new levels are 14, 15 and 16. Check the name in the shot before judging it.
+

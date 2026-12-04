@@ -278,6 +278,7 @@ namespace PA {
     rivals: Rival[] = [];
     onSound: (name: SoundName) => void = () => {};
     private rand = random(1);
+    private battleEnd: number | null = null;   // counts down after a battle result, then the level ends
 
     constructor(public settings: Settings) {
       this.newFlight(Math.floor(Math.random() * 100000));
@@ -298,6 +299,9 @@ namespace PA {
       this.climate = climateFor(seed);
       this.wind = windFor(seed);
       const rings = { size: RING_SIZES[this.settings.ringSize] ?? 1, high: this.settings.ringHeight !== 0 };
+      // The map: the level's theatre (jet only; gliders and drones fly the countryside).
+      setTheatre(this.settings.mode === 'jet' ? (this.missionSpec.theatre ?? 'country') : 'country');
+      this.battleEnd = null;
       this.mission = makeMission(this.settings.mode, seed, this.missionSpec, rings);
       this.rand = random(seed + 7);
       this.plane = this.settings.mode === 'drone' ? new Drone(this.settings.droneKind || 'camera') : new Aircraft(this.settings.mode === 'jet');
@@ -458,6 +462,7 @@ namespace PA {
         this.updateShots(dt);
         this.updateShells(dt);
         this.updateGunners(dt);
+        this.updateBattles(dt);
         this.updateTag(dt);
         if (this.race) {
           this.race.time += dt;
@@ -468,6 +473,7 @@ namespace PA {
           this.checkTraining();
         }
         this.updateObjective();
+        this.updateBattleEnd(dt);
         this.keepTargets();
         this.emitDust();
         if (this.hull <= 0 && !this.felix && this.settings.invincible !== 1) this.crash();
@@ -730,11 +736,70 @@ namespace PA {
 
     // Mission objective: destroy a number of ground targets. Finishing restocks everything.
     private updateObjective(): void {
+      if (this.missionSpec.goal === 'battle') return;   // a battle is decided by its own rule
       if (this.objectiveDone < this.objectiveGoal) return;
       this.score += 500;
       this.resupplied = 4;
       this.onSound('chime');
       this.endMission();
+    }
+
+    // ---- Battles -------------------------------------------------------------------------
+    // The fights of a level: each battle's units move, fire, support, retreat and wave (battle.ts).
+    private updateBattles(dt: number): void {
+      const bs = this.mission.battles;
+      if (!bs || bs.length === 0) return;
+      for (const b of bs) stepBattle(b, this.mission.targets, dt, this.battleHost());
+      if (this.battleEnd === null && bs.every(b => b.result !== 'ongoing')) {
+        this.battleEnd = BATTLE_RESULT_TIME;
+        this.score += bs.filter(b => b.result === 'won').length * 1000;
+      }
+    }
+
+    // After the result the banner shows for a while: a win moves on, a loss flies the same level again.
+    private updateBattleEnd(dt: number): void {
+      if (this.battleEnd === null) return;
+      this.battleEnd -= dt;
+      if (this.battleEnd > 0) return;
+      this.battleEnd = null;
+      const bs = this.mission.battles ?? [];
+      if (bs.some(b => b.result === 'lost')) this.newFlight(this.seed + 1, true, true);
+      else this.endMission();
+    }
+
+    private battleHost(): BattleHost {
+      return {
+        rand: this.rand,
+        plane: this.plane,
+        hit: (t, dmg) => this.battleHit(t, dmg),
+        fire: (t, gun) => {
+          const p = this.plane;
+          const dist = Math.hypot(p.X - t.X, p.Z - t.Z);
+          if (dist > gun.range || Math.atan2(p.h - altOf(t), dist) > gun.elev) return false;
+          this.fireAt(t, gun, false);
+          return true;
+        },
+        puff: (X, Z) => this.dust(X, groundAt(X, Z), Z),
+        decided: (b) => this.onSound(b.result === 'won' ? 'chime' : 'boom'),
+      };
+    }
+
+    // A battle unit takes a hit. Theirs score as kills; ours lose hits silently (no score).
+    private battleHit(t: Target, dmg: number): void {
+      if (!t.alive) return;
+      if (t.side === 'theirs') {
+        this.hitTarget(t, dmg, altOf(t));
+        return;
+      }
+      t.hp -= dmg;
+      if (t.hp > 0) {
+        this.explode(t.X, altOf(t) + 1, t.Z, 5);
+        this.onSound('thud');
+        return;
+      }
+      t.alive = false;
+      this.explode(t.X, altOf(t) + 1, t.Z, KINDS[t.kind].height > 5 ? 26 : 16);
+      this.onSound('boom');
     }
 
     // Training in order: the next dot or ring counts once the plane is close enough to it.
@@ -1318,7 +1383,7 @@ namespace PA {
       if (this.countsForObjective(t)) this.objectiveDone++;
       this.explode(t.X, tg + 1, t.Z, KINDS[t.kind].height > 5 ? 26 : 16);
       // Ground targets leave a wreck that burns and smokes for a while.
-      if (t.h === undefined && t.kind !== 'ship') {
+      if (t.h === undefined && KINDS[t.kind].group !== 'port') {
         this.wrecks.push({ X: t.X, Z: t.Z, size: KINDS[t.kind].height > 5 ? 1.6 : 1, age: 0 });
         if (this.wrecks.length > 14) this.wrecks.shift();
       }
@@ -1371,7 +1436,7 @@ namespace PA {
       const p = this.plane;
       for (const t of this.mission.targets) {
         const gun = KINDS[t.kind].gun;
-        if (!gun || !t.alive || t.faction) continue;
+        if (!gun || !t.alive || t.faction || t.side) continue;   // battle units fight on their own (updateBattles)
         t.cool -= dt;
         const dist = Math.hypot(p.X - t.X, p.Z - t.Z);
         if (t.cool > 0 || Math.hypot(dist, p.h - altOf(t)) > gun.range) continue;
@@ -1444,11 +1509,14 @@ namespace PA {
         }
       }
       const left = m.targets.filter(t => t.alive && t.faction === undefined).length;
-      if (left < KEEP_AHEAD) {
+      // The countryside comes up ahead of the plane; a city base or island battle is fixed, not spawned.
+      const theatre = this.missionSpec.theatre ?? 'country';
+      const ground = this.settings.mode !== 'jet' || (theatre !== 'city' && theatre !== 'island');
+      if (ground && left < KEEP_AHEAD) {
         m.targets.push(...spawnTargets(this.rand, this.plane.Z + 420, 6, this.missionSpec.guns));
       }
       // Bases come up ahead of the plane, one every BASE_SPACING metres of route.
-      while (this.missionSpec.guns && this.plane.Z + 900 > this.nextBaseZ) {
+      while (ground && this.missionSpec.guns && this.plane.Z + 900 > this.nextBaseZ) {
         this.spawnBase(this.nextBaseZ);
         this.nextBaseZ += BASE_SPACING;
       }

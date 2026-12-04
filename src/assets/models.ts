@@ -327,6 +327,65 @@ namespace PA {
     return v;
   }
 
+  // A warship: a long hull (y is the length, with a red waterline and a tapered bow and stern), then what sits on it.
+  function warship(w: number, len: number, hullH: number, hull: number, top: (v: Voxels, cx: number) => void): Voxels {
+    const v = new Voxels(w, len, hullH + 9, 0.7);
+    const cx = Math.floor(w / 2), half = Math.floor((w - 2) / 2);
+    for (let y = 0; y < len; y++) {
+      const k = Math.min(y, len - 1 - y);
+      const hw = Math.max(1, Math.round(half * Math.min(1, 0.4 + k / 5)));
+      v.box(cx - hw, y, 0, cx + hw, y + 1, 1, 0xb64a42);
+      v.box(cx - hw, y, 1, cx + hw, y + 1, hullH, hull);
+    }
+    top(v, cx);
+    return v;
+  }
+
+  function carrier(): Voxels {
+    return warship(26, 64, 4, 0x5f6b76, (v, cx) => {
+      v.box(1, 0, 4, 25, 64, 5, 0x8a9199);                         // flight deck
+      v.box(cx + 4, 20, 5, cx + 8, 30, 13, 0xd6dce1);               // island
+      v.box(cx + 5, 28, 13, cx + 7, 29, 15, 0x9aa5ad);              // mast
+      v.box(4, 8, 5, 9, 16, 6, 0x5b6370);                           // parked aircraft
+      v.box(14, 40, 5, 19, 48, 6, 0x5b6370);
+    });
+  }
+
+  function battleship(): Voxels {
+    return warship(14, 52, 4, 0x6f7a84, (v, cx) => {
+      for (const y of [10, 40]) {
+        v.box(cx - 3, y, 4, cx + 3, y + 6, 6, 0x4a525a);            // turret
+        v.box(cx - 1, y + 6, 5, cx + 1, y + 11, 6, 0x2f3a42);       // barrels
+      }
+      v.box(cx - 3, 22, 4, cx + 3, 30, 11, 0xc8cfd5);               // superstructure
+      v.box(cx, 25, 11, cx + 1, 26, 19, 0x9aa5ad);                  // mast
+    });
+  }
+
+  function destroyer(): Voxels {
+    return warship(10, 30, 3, 0x6f7a84, (v, cx) => {
+      v.box(cx - 2, 12, 3, cx + 2, 18, 7, 0xc8cfd5);                // bridge
+      v.box(cx - 1, 9, 3, cx + 1, 10, 4, 0x4a525a);                 // gun
+      v.box(cx, 16, 7, cx + 1, 17, 12, 0x9aa5ad);                   // mast
+    });
+  }
+
+  function samShip(): Voxels {
+    return warship(10, 30, 3, 0x6f7a84, (v, cx) => {
+      v.box(cx - 2, 12, 3, cx + 2, 18, 7, 0xc8cfd5);                // bridge
+      v.box(2, 4, 3, 8, 10, 5, 0x6b7f5e);                           // missile launchers
+      v.ellipsoid(cx, 15, 11, 2.4, 1.4, 1.6, 0xdde1e4);             // radar dish
+    });
+  }
+
+  function bunker(): Voxels {
+    const v = new Voxels(10, 8, 5, 0.6);
+    v.box(0, 0, 0, 10, 8, 4, 0x8a9a6a);                              // concrete and sandbags
+    v.box(0, 0, 4, 10, 8, 5, 0x7d8a5e);                              // roof
+    v.box(2, 0, 2, 8, 1, 3, 0x2e2a24);                               // firing slit
+    return v;
+  }
+
   function wagon(): Voxels {
     const v = new Voxels(8, 20, 8, 0.45);
     for (const y of [3, 16]) v.box(1, y - 2, 0, 7, y + 2, 2, 0x33383d);
@@ -440,6 +499,12 @@ namespace PA {
     barracks,
     hangar,
     ship,
+    carrier,
+    battleship,
+    destroyer,
+    sam_ship: samShip,
+    bunker,
+    flag: flagpole,
     rail: wagon,
     tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),
     tree1: pine,

@@ -183,8 +183,16 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - Not verified: the look on an iPad; the sky's painted far ridges (`skyColor`) may not match the real ranges.
 - Map contexts (a city base, an island carrier battle) are planned in convo v0.26. Not built yet.
 
-## Battle logic (convo v0.27, not built)
+## Battle logic (convo v0.27, built in 0.32)
 
 - Battles are theatres: two forces with start zones, baked objectives (capture the flag or protect a unit), and waves (first at the start, then every 15 min of battle time while undecided; a battle is expected to last 10 min).
 - Units: Advance, Engage (leading shots), Support (aid an ally under fire within 600 m), fighting retreat below a third of hits, Hold at an objective.
 - Build order and tests are in convo v0.27. The map contexts come first, since the AI needs them.
+
+## Round 24 (convo v0.28–v0.29, 0.32): three theatres, battles, free-for-all
+
+- Levels 14 City Base, 15 Island Battle and 16 Free-for-All (jet mode). `src/battle.ts` lays out each fight from its seed; `stepBattle` runs units, flag control, waves and the result. The game's `battleHit`, `battleHost` and `updateBattles` wire it in.
+- Ground: `theatreGround` in `render.ts` paints island and city ground per pixel; `theatreAt` picks the zone, so the free-for-all blends them.
+- Five more theatres are planned in convo v0.29 (desert convoy, mountain pass, river crossing, night raid, harbour). Not built; waiting on Jimmy's order.
+- Open: island sea reads pale at range (fog); free-for-all still spawns countryside bases along the route; battle levels are jet only.
+

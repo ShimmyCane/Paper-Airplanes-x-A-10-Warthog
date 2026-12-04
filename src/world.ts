@@ -42,7 +42,44 @@ namespace PA {
     const t = Math.min(1, Math.max(0, (noise2(X / 2200 - 41.3, Z / 2200 + 17.9) - 0.62) / 0.3));
     return t * t * (3 - 2 * t);
   }
+  // ---- Theatres --------------------------------------------------------------------------
+  // The countryside is the default. A level may be a city base or an island sea; the free-for-all
+  // puts all of them on one map, in zones that meet at wandering edges. THEATRE.active is set by the
+  // flight that is running, so the ground, the sea and the painting all follow it.
+  export type Theatre = 'country' | 'city' | 'island' | 'free';
+  export const THEATRE: { active: Theatre } = { active: 'country' };
+  export function setTheatre(t: Theatre): void { THEATRE.active = t; }
+  export const CITY_ZONE = { x0: -2400, x1: -800, z0: 2500, z1: 6000 };   // free-for-all: the city block
+  export const ISLAND_ZONE_X = 1500;                                       // free-for-all: the sea east of here
+  // The city base: a flat grid of streets every 120 m (so the streets line up on the origin).
+  // The island home: a disc of land round the origin, where the plane starts.
+  export const HOME_ISLAND_R = 700;
+  export function theatreAt(X: number, Z: number): Theatre {
+    const a = THEATRE.active;
+    if (a !== 'free') return a;
+    const w = noise2(Z / 300 + 3.3, X / 300 - 1.1) * 240 - 120;   // the zone edges wander by up to 120 m
+    if (X > ISLAND_ZONE_X + w) return 'island';
+    if (X > CITY_ZONE.x0 - w && X < CITY_ZONE.x1 + w && Z > CITY_ZONE.z0 - w && Z < CITY_ZONE.z1 + w) return 'city';
+    return 'country';
+  }
+
+  // Islands in the sea: a noise field high enough makes land (up to about 15 m), with a beach at the edge.
+  export function islandH(X: number, Z: number): number {
+    if (THEATRE.active === 'island' && Math.hypot(X, Z) < HOME_ISLAND_R) return 3;
+    const n = noise2(X / 420 + 13.3, Z / 420 - 5.9);
+    const t = Math.min(1, Math.max(0, (n - 0.57) / 0.1));
+    return 15 * t * t * (3 - 2 * t);
+  }
+
+  // The runway of a city base or the island home: a strip along Z through the origin.
+  export function onRunway(X: number, Z: number): boolean {
+    return THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
+  }
+
   export function groundAt(X: number, Z: number): number {
+    const th = theatreAt(X, Z);
+    if (th === 'city') return 0;
+    if (th === 'island') return islandH(X, Z);
     const c01 = (v: number) => Math.min(1, Math.max(0, v));
     const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
     const rise = hillRise(X, Z);
@@ -81,6 +118,9 @@ namespace PA {
   }
 
   export function isSea(X: number, Z = 0): boolean {
+    const th = theatreAt(X, Z);
+    if (th === 'island') return islandH(X, Z) < 0.5;
+    if (th === 'city') return false;
     return X > coastX(Z);
   }
 
@@ -117,11 +157,13 @@ namespace PA {
   }
 
   export function isLake(X: number, Z: number): boolean {
+    if (theatreAt(X, Z) !== 'country') return false;
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - RAIL_X) < 20) return false;
     return wildValue(X, Z) > LAKE_LEVEL && hillRise(X, Z) === 0 && mountainRise(X, Z) === 0;
   }
 
   export function isForest(X: number, Z: number): boolean {
+    if (theatreAt(X, Z) !== 'country') return false;
     if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 16 || Math.abs(X - RAIL_X) < 10) return false;
     const w = wildValue(X, Z);
     return w > FOREST_LEVEL && w < LAKE_LEVEL - 0.02;
@@ -129,6 +171,9 @@ namespace PA {
 
   export function biomeAt(X: number, Z: number): 'sea' | 'lake' | 'farm' | 'town' | 'army' | 'forest' {
     if (isSea(X, Z)) return 'sea';
+    const th = theatreAt(X, Z);
+    if (th === 'city') return 'town';
+    if (th === 'island') return 'army';
     if (isLake(X, Z)) return 'lake';
     if (isForest(X, Z)) return 'forest';
     const r = regionValue(X, Z);
@@ -176,6 +221,13 @@ namespace PA {
     rail:       { r: 2.5, height: 2.5, hp: 1, points: 40, group: 'rail' },
     fighter:    { r: 4.5, height: 3.0, hp: 1, points: 200, hostile: true, group: 'air', gun: { range: 380, cool: 2.6, speed: 330, type: 'mg', dmg: 6, elev: 1.6, spread: 0.03 } },
     ally:       { r: 3.0, height: 2.5, hp: 1, points: -300, group: 'air' },
+    // The battle units (level and free-for-all fights). Several hits to sink the big ones.
+    flag:       { r: 6, height: 7, hp: 1, points: 0, group: 'army' },   // a marker: nothing fires at it
+    bunker:     { r: 4, height: 2.8, hp: 4, points: 150, hostile: true, group: 'army', gun: { range: 520, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
+    carrier:    { r: 14, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
+    battleship: { r: 12, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
+    destroyer:  { r: 6, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
+    sam_ship:   { r: 6, height: 5, hp: 2, points: 320, hostile: true, group: 'port', gun: { range: 1100, cool: 3, speed: 260, type: 'flak', dmg: 14, elev: 1.5, spread: 0.03 } },
     rival1:     { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
     rival2:     { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
     rival3:     { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
@@ -195,7 +247,8 @@ namespace PA {
 
   // Can the plane lock a missile on it? Only enemies: fighters, and hostile ground and sea units.
   // Buildings, farms, towns, trucks, rail, fuel, allies and rivals are neutral.
-  export function isHostile(t: { kind: string; faction?: string }): boolean {
+  export function isHostile(t: { kind: string; faction?: string; side?: 'ours' | 'theirs' }): boolean {
+    if (t.side) return t.side === 'theirs';
     if (t.faction) return t.faction === 'enemy';
     return !!KINDS[t.kind]?.hostile;
   }
@@ -219,6 +272,32 @@ namespace PA {
     age?: number;
     state?: 'approach' | 'attack' | 'break';   // enemy fighters: the phase of their flight
     stateT?: number;                           // seconds in that phase
+    // Battle units (a fight on the ground or at sea): which side, its start, its route, and its state.
+    side?: 'ours' | 'theirs';
+    start?: [number, number];
+    route?: [number, number][];
+    ri?: number;                               // the next waypoint on the route
+    bstate?: 'advance' | 'engage' | 'retreat' | 'rest';   // stateT also counts a battle unit's rest after a retreat
+    maxHp?: number;
+    cool2?: number;                            // seconds until the next shot at the plane
+    engage?: Target;                           // the battle unit it is firing at
+    bid?: number;                              // which battle it belongs to
+  }
+
+  // A battle: two forces on the ground or at sea. 'flag': take the flag in the trench (hold it).
+  // 'sink': sink their carrier before they sink ours. Waves come every WAVE_EVERY seconds while it is undecided.
+  export interface Battle {
+    id: number;
+    name: string;
+    kind: 'flag' | 'sink';
+    t: number;                                 // battle time, seconds
+    nextWave: number;                          // battle time of the next wave
+    waves: number;                             // waves launched so far, the first one included
+    result: 'ongoing' | 'won' | 'lost';
+    flag?: { X: number; Z: number; r: number; control: number; holder: 'ours' | 'theirs' };   // control: -45 theirs … +45 ours
+    target?: Target;                           // sink: their carrier
+    guard?: Target;                            // sink: our carrier
+    spawns: { ours: [number, number]; theirs: [number, number] };
   }
 
   export interface Hoop {
@@ -235,6 +314,7 @@ namespace PA {
     mode: Mode;
     targets: Target[];
     hoops: Hoop[];
+    battles?: Battle[];
   }
 
   export function target(kind: string, X: number, Z: number, rand: () => number): Target {
@@ -350,7 +430,7 @@ namespace PA {
     name: string;
     brief: string;
     sunStart: number;   // the solar clock at the start, hours (the sun then moves on in real time)
-    goal: 'ground' | 'air' | 'ship' | 'dots' | 'rings' | 'race';   // dots and rings: training in order; race: laps of a circuit
+    goal: 'ground' | 'air' | 'ship' | 'dots' | 'rings' | 'race' | 'battle';   // dots and rings: training in order; race: laps of a circuit; battle: the fights of a theatre
     count: number;      // how many to destroy
     ships: number;      // ships placed at sea (ship missions)
     guns: boolean;      // anti-aircraft guns on the ground and the coast
@@ -358,6 +438,7 @@ namespace PA {
     firstWave: number;  // seconds before the first fighter wave
     waveEvery: number;  // seconds between waves
     wave: number;       // fighters per wave
+    theatre?: Theatre;  // the map: the countryside (default), a city base, an island sea, or all of them
   }
 
   export const MISSIONS: MissionSpec[] = [
@@ -374,6 +455,10 @@ namespace PA {
     { name: 'Air Superiority', sunStart: 11.0, brief: 'Five fighters over the sea lane. Guns and missiles both help.', goal: 'air', count: 5, ships: 0, guns: true, start: 'takeoff', firstWave: 30, waveEvery: 40, wave: 3 },
     { name: 'Port Strike', sunStart: 14.2, brief: 'Three ships in the harbour, with the shore guns awake.', goal: 'ship', count: 3, ships: 3, guns: true, start: 'takeoff', firstWave: 60, waveEvery: 60, wave: 2 },
     { name: 'Last Light', sunStart: 19.1, brief: 'Eight targets before dark, with everything they have. Coming home under fire.', goal: 'ground', count: 8, ships: 0, guns: true, start: 'return', firstWave: 30, waveEvery: 45, wave: 3 },
+    // The theatres, one at a time: the city base, then the island sea, then all of them together.
+    { name: 'City Base', sunStart: 15.6, brief: 'Your airbase in the city. Take the trench to the north: its flag is in the middle, with bunkers either side. Allies drive with you. Reinforcements come every fifteen minutes.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'city' },
+    { name: 'Island Battle', sunStart: 10.4, brief: 'A carrier battle at sea. Sink their carrier before they sink yours. Battleships and destroyers on both sides; big ships take several hits.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'island' },
+    { name: 'Free-for-All', sunStart: 12.8, brief: 'Everything at once: the city base to the west, the countryside, and the island sea to the east. Win both battles.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'free' },
   ];
 
   // The spec for mission number n (from 1). After the list, it starts again, a little harder.
@@ -451,6 +536,12 @@ namespace PA {
       return { mode, targets: [], hoops };
     }
     if (mode === 'drone') return { mode, targets: [], hoops: droneCourse() };
+    if (spec.goal === 'battle' && mode === 'jet') {
+      // A theatre's fights, and in the free-for-all also the countryside clusters.
+      const b = makeBattles(spec.theatre ?? 'city', rand);
+      const targets = spec.theatre === 'free' ? spawnTargets(rand, 520, 12, spec.guns) : [];
+      return { mode, targets: targets.concat(b.targets), hoops: [], battles: b.battles };
+    }
     // The first clusters start well out, so there is room to fly before anything is in reach.
     const targets = spawnTargets(rand, 520, 12, spec.guns);
     for (let i = 0; i < spec.ships; i++) {

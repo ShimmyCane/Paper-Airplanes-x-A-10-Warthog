@@ -209,8 +209,8 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 // 9f. The missions: ten in order, a return starts under fire, ships and fighters count,
 //     the ground is clear of the road and rail, and the start is clear of targets.
 {
-  check('missions: thirteen (dots, rings, circuit, then the ten), the calm one first', PA.MISSIONS.length === 13 && PA.MISSIONS[0].wave === 0, 'count ' + PA.MISSIONS.length);
-  check('missions: after thirteen, the list starts again a little harder', PA.missionFor(14).name === 'Dots' && PA.missionFor(14).count === PA.MISSIONS[0].count + 1);
+  check('missions: sixteen (dots, rings, circuit, the ten, then three battles), the calm one first', PA.MISSIONS.length === 16 && PA.MISSIONS[0].wave === 0, 'count ' + PA.MISSIONS.length);
+  check('missions: after sixteen, the list starts again a little harder', PA.missionFor(17).name === 'Dots' && PA.missionFor(17).count === PA.MISSIONS[0].count + 1);
   const base = { mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 0, invincible: 0, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 1, allies: 0 };
 
   const g = new PA.Game(base);
@@ -921,6 +921,61 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   const chord = Math.hypot(p.X - x0, p.Z - z0);
   const radius = chord / Math.SQRT2;
   check('turn: at boost (250 knots) a full-steering turn is under 90 m across', radius < 90, 'radius ' + radius.toFixed(0) + ' m, 90 degrees in ' + t.toFixed(2) + ' s');
+}
+
+{
+  // Theatres and battles: the layouts, the rules of a fight, and what the sea is.
+  const hostFor = (rand) => ({
+    rand, plane: { X: 1e6, Z: 1e6, h: 500 },
+    hit: (t, d) => { t.hp -= d; if (t.hp <= 0) t.alive = false; },
+    fire: () => false, puff: () => {}, decided: () => {},
+  });
+  const count = (ts, side, sea) => ts.filter(t => t.side === side && (sea === undefined || (sea === PA.isSea(t.X, t.Z)))).length;
+
+  PA.setTheatre('city');
+  const city = PA.makeBattles('city', PA.random(3));
+  const cb = city.battles[0];
+  check('battles: the city base is a flag fight, held by them at the start', city.battles.length === 1 && cb.kind === 'flag' && cb.flag.holder === 'theirs' && cb.flag.control < 0, 'kind ' + cb.kind + ' holder ' + cb.flag.holder);
+  check('battles: the city base has both sides on the ground', count(city.targets, 'ours') > 0 && count(city.targets, 'theirs') > 0, 'ours ' + count(city.targets, 'ours') + ' theirs ' + count(city.targets, 'theirs'));
+  check('battles: the city base is flat with no sea', [[0, 0], [-1600, 2640], [-900, 4500]].every(([X, Z]) => PA.groundAt(X, Z) === 0 && !PA.isSea(X, Z)));
+  const again = PA.makeBattles('city', PA.random(3));
+  check('battles: the same seed lays out the same city base', again.targets.length === city.targets.length && again.targets.every((t, i) => t.X === city.targets[i].X && t.Z === city.targets[i].Z));
+
+  PA.setTheatre('island');
+  const isl = PA.makeBattles('island', PA.random(3));
+  const ib = isl.battles[0];
+  check('battles: the island battle is a sink fight, theirs carrier to sink, ours to guard', ib.kind === 'sink' && ib.target && ib.guard && ib.target.kind === 'carrier' && ib.guard.kind === 'carrier');
+  check('battles: a carrier takes more than one hit', ib.target.maxHp > 1 || ib.target.hp > 1, 'hp ' + ib.target.hp);
+  const shipKinds = ['carrier', 'battleship', 'destroyer', 'sam_ship'];
+  const ships = isl.targets.filter(t => shipKinds.includes(t.kind));
+  check('battles: ships are on the water', ships.length > 0 && ships.every(t => PA.isSea(t.X, t.Z)), ships.filter(t => !PA.isSea(t.X, t.Z)).length + ' not on water of ' + ships.length);
+
+  // A fight that is still on after ten minutes brings a fresh wave every fifteen.
+  PA.setTheatre('city');
+  const wv = PA.makeBattles('city', PA.random(4));
+  const wb = wv.battles[0], wh = hostFor(PA.random(9));
+  for (let i = 0; i < 1000; i++) PA.stepBattle(wb, wv.targets, 1, wh);
+  check('battles: a fight still on at 15 minutes brings a second wave', wb.waves === 2 && wb.result === 'ongoing', 'waves ' + wb.waves + ' result ' + wb.result);
+
+  // Taking the flag: no one of theirs left in the ring, ours hold it for the time it takes.
+  const fb = PA.makeBattles('city', PA.random(5));
+  const fbt = fb.battles[0];
+  for (const t of fb.targets) if (t.side === 'theirs') t.alive = false;
+  for (let i = 0; i < 600 && fbt.result === 'ongoing'; i++) PA.stepBattle(fbt, fb.targets, 1, hostFor(PA.random(2)));
+  check('battles: taking the flag wins the city base', fbt.result === 'won', 'result ' + fbt.result + ' control ' + fbt.flag.control.toFixed(0));
+
+  // Sinking: their carrier sunk wins, ours lost loses.
+  PA.setTheatre('island');
+  const sk = PA.makeBattles('island', PA.random(6));
+  const skb = sk.battles[0];
+  skb.target.alive = false;
+  PA.stepBattle(skb, sk.targets, 1, hostFor(PA.random(1)));
+  check('battles: sinking their carrier wins the island battle', skb.result === 'won');
+  const lo = PA.makeBattles('island', PA.random(6)).battles[0];
+  lo.guard = { kind: 'carrier', alive: false, side: 'ours', X: 0, Z: 0 };
+  PA.stepBattle(lo, [], 1, hostFor(PA.random(1)));
+  check('battles: losing ours carrier loses the island battle', lo.result === 'lost');
+  PA.setTheatre('country');
 }
 
 console.log(failures === 0 ? '\nAll flight checks passed.' : '\n' + failures + ' check(s) failed.');
