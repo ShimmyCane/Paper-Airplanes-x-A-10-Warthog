@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.32 (2026-12-04: three theatres as levels: a city base with a trench and a flag, an island carrier battle at sea, and a free-for-all that blends them, with battles that wave, support and retreat)';
+    PA.VERSION = '0.33 (2026-12-04: five more theatres as levels: a desert convoy, a mountain pass, a river crossing, a night raid and a harbour escort; the free-for-all now holds all eight theatres)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -99,8 +99,11 @@ var PA;
         const w = noise2(Z / 300 + 3.3, X / 300 - 1.1) * 240 - 120; // the zone edges wander by up to 120 m
         if (X > PA.ISLAND_ZONE_X + w)
             return 'island';
-        if (X > PA.CITY_ZONE.x0 - w && X < PA.CITY_ZONE.x1 + w && Z > PA.CITY_ZONE.z0 - w && Z < PA.CITY_ZONE.z1 + w)
-            return 'city';
+        for (const th of PA.ZONE_ORDER) {
+            const r = PA.ZONE_RECT[th];
+            if (X > r.x0 - w && X < r.x1 + w && Z > r.z0 - w && Z < r.z1 + w)
+                return th;
+        }
         return 'country';
     }
     PA.theatreAt = theatreAt;
@@ -118,12 +121,8 @@ var PA;
         return PA.THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
     }
     PA.onRunway = onRunway;
-    function groundAt(X, Z) {
-        const th = theatreAt(X, Z);
-        if (th === 'city')
-            return 0;
-        if (th === 'island')
-            return islandH(X, Z);
+    // The countryside's own height: hills, mountains, the sea fade and the runway flatten.
+    function countryBase(X, Z) {
         const c01 = (v) => Math.min(1, Math.max(0, v));
         const small = noise2(X / 170 + 1.9, Z / 170 + 5.2);
         const rise = hillRise(X, Z);
@@ -131,6 +130,18 @@ var PA;
         const seaFade = c01((coastX(Z) - 120 - X) / 520); // 0 at the coast, 1 inland (a long ramp, so the mountains do not cliff)
         const runwayD = Math.max(Math.max(0, Math.abs(X) - 220) / 500, Math.max(0, -150 - Z) / 500, Math.max(0, Z - 1400) / 500);
         return h * seaFade * c01(runwayD);
+    }
+    function groundAt(X, Z) {
+        const th = theatreAt(X, Z);
+        if (th === 'island')
+            return islandH(X, Z);
+        const base = countryBase(X, Z);
+        if (PA.isCountryTh(th))
+            return base;
+        // A zone's own ground fades into the countryside over its edge.
+        const w = PA.zoneWeight(th, X, Z);
+        const z = PA.zoneGround(th, X, Z);
+        return w >= 1 ? z : w * z + (1 - w) * base;
     }
     PA.groundAt = groundAt;
     // A repeatable pseudo-random number from a cell (so the same place always looks the same).
@@ -165,8 +176,12 @@ var PA;
         const th = theatreAt(X, Z);
         if (th === 'island')
             return islandH(X, Z) < 0.5;
-        if (th === 'city')
+        if (th === 'city' || th === 'desert' || th === 'mountain' || th === 'river')
             return false;
+        if (th === 'harbour') {
+            const o = PA.originOf('harbour');
+            return X - o.x > PA.quayU(Z - o.z);
+        }
         return X > coastX(Z);
     }
     PA.isSea = isSea;
@@ -205,7 +220,7 @@ var PA;
     }
     PA.pondAt = pondAt;
     function isLake(X, Z) {
-        if (theatreAt(X, Z) !== 'country')
+        if (!PA.isCountryTh(theatreAt(X, Z)))
             return false;
         if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 30 || Math.abs(X - PA.RAIL_X) < 20)
             return false;
@@ -213,7 +228,7 @@ var PA;
     }
     PA.isLake = isLake;
     function isForest(X, Z) {
-        if (theatreAt(X, Z) !== 'country')
+        if (!PA.isCountryTh(theatreAt(X, Z)))
             return false;
         if (isSea(X, Z) || Math.abs(X - roadX(Z)) < 16 || Math.abs(X - PA.RAIL_X) < 10)
             return false;
@@ -227,7 +242,7 @@ var PA;
         const th = theatreAt(X, Z);
         if (th === 'city')
             return 'town';
-        if (th === 'island')
+        if (th === 'island' || (th !== 'country' && th !== 'night'))
             return 'army';
         if (isLake(X, Z))
             return 'lake';
@@ -267,6 +282,11 @@ var PA;
         // The battle units (level and free-for-all fights). Several hits to sink the big ones.
         flag: { r: 6, height: 7, hp: 1, points: 0, group: 'army' }, // a marker: nothing fires at it
         bunker: { r: 4, height: 2.8, hp: 4, points: 150, hostile: true, group: 'army', gun: { range: 520, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
+        transformer: { r: 5, height: 5, hp: 3, points: 300, hostile: true, group: 'army' },
+        searchlight: { r: 2.5, height: 7, hp: 2, points: 120, hostile: true, group: 'army', gun: { range: 650, cool: 2.2, speed: 300, type: 'mg', dmg: 4, elev: 1.4, spread: 0.04 } },
+        riverboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        fastboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        merchant: { r: 6, height: 5, hp: 4, points: 0, group: 'port' },
         carrier: { r: 14, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
         battleship: { r: 12, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
         destroyer: { r: 6, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
@@ -435,7 +455,12 @@ var PA;
         // The theatres, one at a time: the city base, then the island sea, then all of them together.
         { name: 'City Base', sunStart: 15.6, brief: 'Your airbase in the city. Take the trench to the north: its flag is in the middle, with bunkers either side. Allies drive with you. Reinforcements come every fifteen minutes.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'city' },
         { name: 'Island Battle', sunStart: 10.4, brief: 'A carrier battle at sea. Sink their carrier before they sink yours. Battleships and destroyers on both sides; big ships take several hits.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'island' },
-        { name: 'Free-for-All', sunStart: 12.8, brief: 'Everything at once: the city base to the west, the countryside, and the island sea to the east. Win both battles.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'free' },
+        { name: 'Desert Convoy', sunStart: 9.8, brief: 'A convoy of trucks is driving to the town across the dunes, with escorts. Stop it before it arrives. SAM sites on the dunes.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'desert' },
+        { name: 'Mountain Pass', sunStart: 13.2, brief: 'Take the pass in the valley, with ridges high on both sides. Their guns are on the slopes and their tanks hold the flag.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'mountain' },
+        { name: 'River Crossing', sunStart: 8.6, brief: 'Cross the river at the bridges and take the flag on the far bank. Their boats patrol the water.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'river' },
+        { name: 'Night Raid', sunStart: 21.3, brief: 'At night, destroy the three transformers at the power station. Searchlights follow you, and reinforcements come.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'night' },
+        { name: 'Harbour Escort', sunStart: 16.4, brief: 'Escort the merchant ships out of the harbour. Their fast boats come from the east: keep the convoy alive until it clears the harbour.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'harbour' },
+        { name: 'Free-for-All', sunStart: 12.8, brief: 'Everything at once: all eight theatres on one map, the city, the desert, the mountains, the river, the night, the harbour, the island sea and the countryside. Win every battle.', goal: 'battle', count: 0, ships: 0, guns: true, start: 'takeoff', firstWave: 0, waveEvery: 60, wave: 0, theatre: 'free' },
     ];
     // The spec for mission number n (from 1). After the list, it starts again, a little harder.
     function missionFor(n) {
@@ -556,11 +581,129 @@ var PA;
 })(PA || (PA = {}));
 var PA;
 (function (PA) {
+    // ---- The theatres on the map ------------------------------------------------------------
+    // Each theatre's own ground is written in local metres from its origin: the airstrip, the valley
+    // road, the river, the quay. A level plays on that ground from its origin; in the free-for-all the
+    // same ground sits in a zone of the big map, and it fades into the countryside at the zone's edge.
+    PA.ZONE_ORDER = ['city', 'desert', 'mountain', 'night', 'river', 'harbour'];
+    PA.ZONE_RECT = {
+        city: { x0: -2400, x1: -800, z0: 2500, z1: 6000 },
+        desert: { x0: -3600, x1: -2000, z0: -3600, z1: -1150 },
+        mountain: { x0: -1600, x1: -200, z0: -4200, z1: -2600 },
+        night: { x0: -2200, x1: -1000, z0: -1100, z1: 200 },
+        river: { x0: -400, x1: 400, z0: 3800, z1: 6400 },
+        harbour: { x0: 600, x1: 1400, z0: -3400, z1: -1200 },
+    };
+    PA.ZONE_ORIGIN = {
+        city: { x: -1560, z: 2640 },
+        desert: { x: -2800, z: -2250 },
+        mountain: { x: -900, z: -3400 },
+        night: { x: -1600, z: -600 },
+        river: { x: 0, z: 5100 },
+        harbour: { x: 600, z: -2300 },
+        island: { x: 2200, z: 0 },
+    };
+    PA.RIVER_V = 700; // the river's centre line, metres north of the origin, at the origin's east-west line
+    PA.RIVER_HALF = 45; // half its width
+    PA.HARBOUR_QUAY = 180; // the quay wall, metres east of the origin
+    // A theatre's origin: the origin of the map on its own, or its zone's origin in the free-for-all.
+    function originOf(th) {
+        var _a;
+        if (PA.THEATRE.active !== 'free')
+            return { x: 0, z: 0 };
+        return (_a = PA.ZONE_ORIGIN[th]) !== null && _a !== void 0 ? _a : { x: 0, z: 0 };
+    }
+    PA.originOf = originOf;
+    // The countryside (and the night, which is countryside in the dark): farms, forests, lakes, roads.
+    function isCountryTh(th) {
+        return th === 'country' || th === 'night';
+    }
+    PA.isCountryTh = isCountryTh;
+    // How much a point belongs to its zone: 1 on a standalone map, and inside the zone; it ramps to 0
+    // over 400 m at the zone's edge, where the countryside takes over.
+    function zoneWeight(th, X, Z) {
+        if (PA.THEATRE.active !== 'free')
+            return 1;
+        const r = PA.ZONE_RECT[th];
+        if (!r)
+            return 1;
+        const d = Math.min(X - r.x0, r.x1 - X, Z - r.z0, r.z1 - Z);
+        const t = Math.min(1, Math.max(0, d / 400));
+        return t * t * (3 - 2 * t);
+    }
+    PA.zoneWeight = zoneWeight;
+    function smooth(t) {
+        const c = Math.min(1, Math.max(0, t));
+        return c * c * (3 - 2 * c);
+    }
+    // The river: a meander across the zone, with two bridges either side of the origin.
+    function riverV(u) {
+        return PA.RIVER_V + 220 * Math.sin(u / 700);
+    }
+    PA.riverV = riverV;
+    function riverD(X, Z) {
+        const o = originOf('river');
+        return Math.abs(Z - o.z - riverV(X - o.x));
+    }
+    PA.riverD = riverD;
+    function bridgeAt(X, Z) {
+        const o = originOf('river');
+        return Math.abs(Math.abs(X - o.x) - 150) < 12 && riverD(X, Z) < 80;
+    }
+    PA.bridgeAt = bridgeAt;
+    // The harbour: a quay wall that wanders a little, with the sea to the east of it.
+    function quayU(v) {
+        return PA.HARBOUR_QUAY + 60 * (PA.noise2(v / 380 + 1.3, 2.7) - 0.5);
+    }
+    PA.quayU = quayU;
+    // The ground of a theatre (its own terrain, not the countryside's), from its origin.
+    function zoneGround(th, X, Z) {
+        const o = originOf(th);
+        const u = X - o.x, v = Z - o.z;
+        switch (th) {
+            case 'city':
+                return 0;
+            case 'island':
+                return PA.islandH(X, Z);
+            case 'desert': {
+                // Dunes, 4 m to 20 m, flat at the airstrip and near the origin.
+                const fade = smooth((Math.max(0, Math.abs(u) - 200) / 300) + (Math.max(0, Math.abs(v) - 500) / 400));
+                return 4 + fade * (14 * PA.noise2(u / 300 + 2.2, v / 300 - 3.1) + 3 * PA.noise2(u / 90 + 7.7, v / 90 + 1.4));
+            }
+            case 'mountain': {
+                // A valley road along the origin's north line, with ridges up to about 340 m either side.
+                const ridge = smooth((PA.noise2(u / 800 + 4.4, v / 800 - 2.1) - 0.35) / 0.4);
+                const valley = smooth(Math.abs(u) / 340);
+                return 40 + valley * (300 * ridge + 30 * (PA.noise2(u / 150, v / 150) - 0.5));
+            }
+            case 'river': {
+                if (bridgeAt(X, Z))
+                    return 1.2;
+                if (riverD(X, Z) < PA.RIVER_HALF)
+                    return -1.5; // the water
+                return 2 + 2 * PA.noise2(u / 260 + 4.4, v / 260 - 1.2); // the banks, jungle
+            }
+            case 'harbour': {
+                const q = quayU(v);
+                if (u > q)
+                    return 0; // the sea
+                return u > q - 40 ? 2 : 2.5 + 2 * PA.noise2(u / 300, v / 300); // the quay, then the land
+            }
+            default:
+                return 0;
+        }
+    }
+    PA.zoneGround = zoneGround;
+})(PA || (PA = {}));
+var PA;
+(function (PA) {
     // ---- Battles: two forces with an objective, support, retreat and waves ------------------
-    // A theatre's fight is laid out once, from its seed (makeBattles). While it is undecided,
-    // stepBattle moves the units along their routes or at sea, lets each unit fire at the nearest
+    // A theatre's fights are laid out once, from their seeds (makeBattles). While one is undecided,
+    // stepBattle moves the units along their routes or at sea, lets each armed unit fire at the nearest
     // enemy in reach, has nearby allies draw on the same target, pulls a badly hit unit back to rest,
     // and launches a fresh wave on each side every WAVE_EVERY seconds.
+    // Four kinds of fight: a flag (hold a ring), a sink (their carrier), a convoy (stop it, or get one
+    // through to its destination) and a raid (destroy the targets).
     PA.BATTLE_EXPECT = 600; // seconds: a battle is expected to be over in ten minutes
     PA.WAVE_EVERY = 900; // seconds: a fresh wave every fifteen minutes while it is undecided
     PA.BATTLE_RESULT_TIME = 6; // seconds the result banner shows before the level ends
@@ -571,17 +714,21 @@ var PA;
     const REST_TIME = 90; // seconds a retreated unit rests before it rejoins
     const FLAG_TAKE = 45; // seconds of uncontested control to take the flag
     const ROAD_SPEED = 4; // battle vehicles drive this many times faster than traffic
+    // Speeds on a route, metres a second, where a unit is not a battle vehicle (convoys, boats).
+    const ROUTE_SPEED = { truck: 9, riverboat: 10, fastboat: 9, merchant: 6, destroyer: 6 };
+    PA.CONVOY_KINDS = ['truck', 'merchant'];
     PA.CITY_ORIGIN = { x: 0, z: 0 };
     PA.CITY_FREE = { x: -1560, z: 2640 }; // multiples of 120, so the streets line up on the origin
     const SEA_FREE = { x: 2200, z: 0 };
     PA.TRENCH_DZ = 1900; // the city trench lies this far north of its origin
     PA.TRENCH_HALF = 360; // and is this long either side
     const MOVERS = {
-        tank_mbt: 'road', tank_light: 'road', apc: 'road',
-        destroyer: 'sea', sam_ship: 'sea', battleship: 'sea', carrier: 'sea',
-        bunker: 'static', flak: 'static', sam: 'static',
+        tank_mbt: 'road', tank_light: 'road', apc: 'road', truck: 'road',
+        destroyer: 'sea', sam_ship: 'sea', battleship: 'sea', carrier: 'sea', fastboat: 'sea', merchant: 'sea',
+        riverboat: 'boat',
+        bunker: 'static', flak: 'static', sam: 'static', searchlight: 'static', transformer: 'static',
     };
-    const SEA_SPEED = { destroyer: 11, sam_ship: 9, battleship: 7, carrier: 0 };
+    const SEA_SPEED = { destroyer: 11, sam_ship: 9, battleship: 7, carrier: 0, fastboat: 9 };
     const RETREATS = (k) => k === 'tank_mbt' || k === 'tank_light' || k === 'apc' || k === 'destroyer' || k === 'sam_ship';
     // The nearest water (or land) to a point, found by a ring search: a planned position that falls on the
     // wrong surface is moved to the closest right one.
@@ -654,6 +801,7 @@ var PA;
         out.push(unit('flak', 'ours', [ox + 80, oz + 230], id, rand));
         return {
             id, name: 'City base', kind: 'flag', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            wave: 'tanks', goal: [ox, tz - 20],
             flag: { X: ox, Z: tz - 20, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
             spawns: { ours: [sx, sz], theirs: [ox, oz + 3000] },
         };
@@ -680,39 +828,180 @@ var PA;
         out.push(unit('sam', 'theirs', nearLand(ox + 950, oz + 2360), id, rand));
         return {
             id, name: 'Island battle', kind: 'sink', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            wave: 'boats', goal: sea(0, 2600),
             target: theirCarrier, guard: ourCarrier,
             spawns: { ours: sea(-250, 1600), theirs: sea(1100, 3900) },
         };
     }
-    // The fights of a theatre: a city base, an island sea, or both, with the countryside in the free-for-all.
+    // The desert convoy: six trucks, two armoured cars and two light tanks drive north to the town across
+    // the dunes. SAM sites on the dunes cover the road; our tanks, an APC and flak come from the south to stop it.
+    function desertBattle(o, id, rand, out) {
+        const ox = o.x, oz = o.z;
+        const dest = [ox - 150, oz + 1000];
+        const route = [dest];
+        const cx = ox - 150, cz = oz - 1000;
+        for (let i = 0; i < 6; i++) {
+            out.push(unit('truck', 'theirs', [cx + (i % 3 - 1) * 14, cz - Math.floor(i / 3) * 18], id, rand, route));
+        }
+        out.push(unit('apc', 'theirs', [cx, cz - 40], id, rand, route));
+        out.push(unit('tank_light', 'theirs', [cx - 30, cz - 70], id, rand, route));
+        out.push(unit('tank_light', 'theirs', [cx + 30, cz - 70], id, rand, route));
+        out.push(unit('sam', 'theirs', [ox - 420, oz + 200], id, rand));
+        out.push(unit('sam', 'theirs', [ox + 380, oz + 520], id, rand));
+        out.push(unit('flak', 'theirs', [ox + 120, oz + 160], id, rand));
+        out.push(unit('tank_mbt', 'theirs', [ox - 150, oz + 260], id, rand));
+        const sx = ox + 300, sz = oz - 1300;
+        out.push(unit('tank_mbt', 'ours', [sx, sz], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+        out.push(unit('tank_mbt', 'ours', [sx + 20, sz - 20], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+        out.push(unit('tank_light', 'ours', [sx - 20, sz - 20], id, rand, [[ox + 40, oz - 300], [ox - 40, oz + 100]]));
+        out.push(unit('apc', 'ours', [sx + 40, sz - 40], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+        out.push(unit('flak', 'ours', [sx + 60, sz - 70], id, rand));
+        return {
+            id, name: 'Desert convoy', kind: 'convoy', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            convoySide: 'theirs', dest, wave: 'tanks', goal: [ox - 150, oz + 300],
+            spawns: { ours: [sx, sz], theirs: [cx, cz] },
+        };
+    }
+    // The mountain pass: a valley road between ridges. Their guns are on the slopes, and their tanks hold
+    // the flag at the pass. Our tanks come up the valley from the south.
+    function mountainBattle(o, id, rand, out) {
+        const ox = o.x, oz = o.z;
+        const fx = ox, fz = oz + 60;
+        out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 260], id, rand));
+        out.push(unit('tank_mbt', 'theirs', [ox + 60, oz + 260], id, rand));
+        out.push(unit('tank_light', 'theirs', [ox - 16, oz + 92], id, rand));
+        out.push(unit('bunker', 'theirs', [ox - 120, oz + 120], id, rand));
+        out.push(unit('bunker', 'theirs', [ox + 120, oz + 120], id, rand));
+        out.push(unit('flak', 'theirs', [ox - 300, oz + 200], id, rand));
+        out.push(unit('sam', 'theirs', [ox + 300, oz + 200], id, rand));
+        const flag = { kind: 'flag', X: fx, Z: fz, alive: true, points: 0, hp: 1, cool: 0 };
+        out.push(flag);
+        const sx = ox, sz = oz - 700;
+        out.push(unit('tank_mbt', 'ours', [sx - 40, sz], id, rand, [[fx - 30, fz - 20]]));
+        out.push(unit('tank_mbt', 'ours', [sx + 40, sz], id, rand, [[fx + 30, fz - 20]]));
+        out.push(unit('tank_light', 'ours', [sx, sz - 30], id, rand, [[fx, fz - 30]]));
+        out.push(unit('apc', 'ours', [sx, sz - 60], id, rand, [[fx, fz - 40]]));
+        return {
+            id, name: 'Mountain pass', kind: 'flag', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            wave: 'tanks', goal: [fx, fz],
+            flag: { X: fx, Z: fz, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
+            spawns: { ours: [sx, sz], theirs: [ox, oz + 700] },
+        };
+    }
+    // The river crossing: our force on the south bank drives over the two bridges to take the flag on the
+    // north bank. Their bunkers, tanks and flak hold the far bank, and two riverboats patrol the water.
+    function riverBattle(o, id, rand, out) {
+        const ox = o.x, oz = o.z;
+        const fx = ox, fz = oz + 960;
+        out.push(unit('bunker', 'theirs', [ox - 120, oz + 1040], id, rand));
+        out.push(unit('bunker', 'theirs', [ox + 120, oz + 1040], id, rand));
+        out.push(unit('tank_mbt', 'theirs', [ox - 40, oz + 1000], id, rand));
+        out.push(unit('tank_light', 'theirs', [ox + 15, oz + 975], id, rand));
+        out.push(unit('flak', 'theirs', [ox + 200, oz + 1000], id, rand));
+        out.push(unit('sam', 'theirs', [ox - 200, oz + 1080], id, rand));
+        const patrol = (u) => [ox + u, oz + PA.riverV(u)];
+        out.push(unit('riverboat', 'theirs', patrol(-200), id, rand, [patrol(-300), patrol(300)]));
+        out.push(unit('riverboat', 'theirs', patrol(200), id, rand, [patrol(300), patrol(-300)]));
+        const flag = { kind: 'flag', X: fx, Z: fz, alive: true, points: 0, hp: 1, cool: 0 };
+        out.push(flag);
+        const sz = oz - 300;
+        out.push(unit('tank_mbt', 'ours', [ox + 150, sz], id, rand, [[ox + 150, oz + 400], [ox + 150, oz + 900], [fx, fz - 30]]));
+        out.push(unit('tank_mbt', 'ours', [ox - 150, sz], id, rand, [[ox - 150, oz + 400], [ox - 150, oz + 900], [fx, fz - 30]]));
+        out.push(unit('tank_light', 'ours', [ox, sz - 40], id, rand, [[ox + 150, oz + 400], [ox + 150, oz + 900], [fx, fz - 30]]));
+        out.push(unit('apc', 'ours', [ox, sz - 80], id, rand, [[ox - 150, oz + 400], [ox - 150, oz + 900], [fx, fz - 30]]));
+        return {
+            id, name: 'River crossing', kind: 'flag', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            wave: 'tanks', goal: [fx, fz],
+            flag: { X: fx, Z: fz, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
+            spawns: { ours: [ox, sz], theirs: [ox, oz + 1500] },
+        };
+    }
+    // The night raid: three transformers at the power station, with searchlights and flak round them and
+    // two tanks on guard. Our tanks come up from the south. Destroy the three before the time runs out.
+    function nightBattle(o, id, rand, out) {
+        const ox = o.x, oz = o.z;
+        const raid = [];
+        for (const [dx, dz] of [[-120, 650], [0, 700], [120, 650]]) {
+            const t = unit('transformer', 'theirs', [ox + dx, oz + dz], id, rand);
+            raid.push(t);
+            out.push(t);
+        }
+        out.push(unit('searchlight', 'theirs', [ox - 300, oz + 450], id, rand));
+        out.push(unit('searchlight', 'theirs', [ox + 300, oz + 450], id, rand));
+        out.push(unit('searchlight', 'theirs', [ox - 260, oz + 900], id, rand));
+        out.push(unit('searchlight', 'theirs', [ox + 260, oz + 900], id, rand));
+        out.push(unit('flak', 'theirs', [ox - 200, oz + 760], id, rand));
+        out.push(unit('flak', 'theirs', [ox + 200, oz + 760], id, rand));
+        out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 820], id, rand));
+        out.push(unit('tank_light', 'theirs', [ox + 60, oz + 820], id, rand));
+        const sz = oz - 300;
+        out.push(unit('tank_mbt', 'ours', [ox - 40, sz], id, rand, [[ox - 40, oz + 300], [ox - 60, oz + 560]]));
+        out.push(unit('tank_mbt', 'ours', [ox + 40, sz], id, rand, [[ox + 40, oz + 300], [ox + 60, oz + 560]]));
+        out.push(unit('apc', 'ours', [ox, sz - 40], id, rand, [[ox, oz + 300]]));
+        out.push(unit('tank_light', 'ours', [ox + 20, sz - 70], id, rand, [[ox + 20, oz + 300]]));
+        return {
+            id, name: 'Night raid', kind: 'raid', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            wave: 'tanks', goal: [ox, oz + 700], raid,
+            spawns: { ours: [ox, sz], theirs: [ox, oz + 1500] },
+        };
+    }
+    // The harbour escort: three merchant ships leave the quay for the open sea to the north, with two
+    // destroyers. Their fast boats come out of the east to stop them. Keep one merchant through to the exit.
+    function harbourBattle(o, id, rand, out) {
+        const ox = o.x, oz = o.z;
+        const exit = [ox + 260, oz + 1400];
+        out.push(unit('merchant', 'ours', [ox + 260, oz - 800], id, rand, [exit]));
+        out.push(unit('merchant', 'ours', [ox + 300, oz - 780], id, rand, [exit]));
+        out.push(unit('merchant', 'ours', [ox + 240, oz - 760], id, rand, [exit]));
+        out.push(unit('destroyer', 'ours', [ox + 340, oz - 700], id, rand, [[ox + 300, oz + 1300]]));
+        out.push(unit('destroyer', 'ours', [ox + 220, oz - 660], id, rand, [[ox + 260, oz + 1300]]));
+        out.push(unit('fastboat', 'theirs', [ox + 640, oz - 200], id, rand, [[ox + 330, oz + 250]]));
+        out.push(unit('fastboat', 'theirs', [ox + 700, oz - 60], id, rand, [[ox + 330, oz + 250]]));
+        out.push(unit('fastboat', 'theirs', [ox + 600, oz + 120], id, rand, [[ox + 330, oz + 250]]));
+        out.push(unit('fastboat', 'theirs', [ox + 680, oz + 200], id, rand, [[ox + 330, oz + 250]]));
+        return {
+            id, name: 'Harbour escort', kind: 'convoy', t: 0, nextWave: PA.WAVE_EVERY, waves: 1, result: 'ongoing',
+            convoySide: 'ours', dest: exit, wave: 'boats', goal: [ox + 300, oz + 400],
+            spawns: { ours: [ox + 300, oz - 700], theirs: [ox + 900, oz + 200] },
+        };
+    }
+    // The fights of a theatre: one level's fight, or in the free-for-all, all of them on the map.
+    const LAYOUTS = [
+        ['city', cityBattle], ['island', islandBattle], ['desert', desertBattle], ['mountain', mountainBattle],
+        ['river', riverBattle], ['night', nightBattle], ['harbour', harbourBattle],
+    ];
     function makeBattles(theatre, rand) {
         const targets = [], battles = [];
-        if (theatre === 'city')
-            battles.push(cityBattle(PA.CITY_ORIGIN, 1, rand, targets));
-        if (theatre === 'island')
-            battles.push(islandBattle({ x: 0, z: 0 }, 1, rand, targets));
         if (theatre === 'free') {
-            battles.push(cityBattle(PA.CITY_FREE, 1, rand, targets));
-            battles.push(islandBattle(SEA_FREE, 2, rand, targets));
+            LAYOUTS.forEach(([th, make], i) => battles.push(make(PA.ZONE_ORIGIN[th], i + 1, rand, targets)));
+        }
+        else {
+            const found = LAYOUTS.find(([th]) => th === theatre);
+            if (found)
+                battles.push(found[1]({ x: 0, z: 0 }, 1, rand, targets));
         }
         return { targets, battles };
     }
     PA.makeBattles = makeBattles;
-    // A fresh wave for each side: two tanks and an APC on the road, or two destroyers at sea.
+    // A fresh wave for each side: tanks on the road, or boats at sea (a sink fight sends destroyers).
     function launchWave(b, targets, rand) {
-        if (b.flag) {
-            const f = b.flag;
+        const [gx, gz] = b.goal;
+        if (b.wave === 'tanks') {
             const kinds = [['tank_mbt', -14], ['tank_light', 14], ['apc', 0]];
             for (const [kind, lane] of kinds) {
-                targets.push(unit(kind, 'ours', [b.spawns.ours[0] + lane, b.spawns.ours[1]], b.id, rand, [[f.X + lane / 2, f.Z - 30]]));
-                targets.push(unit(kind, 'theirs', [b.spawns.theirs[0] + lane, b.spawns.theirs[1]], b.id, rand, [[f.X + lane / 2, f.Z + 70]]));
+                targets.push(unit(kind, 'ours', [b.spawns.ours[0] + lane, b.spawns.ours[1]], b.id, rand, [[gx + lane / 2, gz - 30]]));
+                targets.push(unit(kind, 'theirs', [b.spawns.theirs[0] + lane, b.spawns.theirs[1]], b.id, rand, [[gx + lane / 2, gz + 70]]));
             }
         }
-        else {
+        else if (b.kind === 'sink') {
             targets.push(unit('destroyer', 'ours', [b.spawns.ours[0], b.spawns.ours[1] + 30], b.id, rand));
             targets.push(unit('destroyer', 'ours', [b.spawns.ours[0] + 40, b.spawns.ours[1]], b.id, rand));
             targets.push(unit('destroyer', 'theirs', [b.spawns.theirs[0], b.spawns.theirs[1] - 30], b.id, rand));
             targets.push(unit('destroyer', 'theirs', [b.spawns.theirs[0] + 40, b.spawns.theirs[1]], b.id, rand));
+        }
+        else {
+            targets.push(unit('fastboat', 'ours', [b.spawns.ours[0], b.spawns.ours[1]], b.id, rand, [[gx, gz]]));
+            targets.push(unit('fastboat', 'theirs', [b.spawns.theirs[0], b.spawns.theirs[1]], b.id, rand, [[gx, gz]]));
         }
     }
     // Move a unit toward a point at a speed (metres a second); returns the distance still to go.
@@ -745,13 +1034,31 @@ var PA;
             }
         }
     }
-    // Advance a road unit along its route; once at the last waypoint it holds.
+    // Advance a road or river unit along its route. A riverboat patrols: back to the first waypoint at the end.
     function advanceRoute(u, dt) {
+        var _a;
+        if (!u.route || u.ri === undefined)
+            return;
+        if (u.ri >= u.route.length && u.kind === 'riverboat')
+            u.ri = 0;
+        if (u.ri >= u.route.length)
+            return;
+        const [wx, wz] = u.route[u.ri];
+        const speed = (_a = ROUTE_SPEED[u.kind]) !== null && _a !== void 0 ? _a : PA.DRIVES[u.kind] * ROAD_SPEED;
+        if (moveTo(u, wx, wz, speed, dt) === 0)
+            u.ri++;
+    }
+    // At sea along a route: steer round the land toward the next waypoint.
+    function seaRoute(u, dt) {
+        var _a, _b;
         if (!u.route || u.ri === undefined || u.ri >= u.route.length)
             return;
         const [wx, wz] = u.route[u.ri];
-        if (moveTo(u, wx, wz, PA.DRIVES[u.kind] * ROAD_SPEED, dt) === 0)
+        if (Math.hypot(wx - u.X, wz - u.Z) < 30) {
             u.ri++;
+            return;
+        }
+        seaStep(u, wx, wz, (_b = (_a = ROUTE_SPEED[u.kind]) !== null && _a !== void 0 ? _a : SEA_SPEED[u.kind]) !== null && _b !== void 0 ? _b : 8, dt);
     }
     // Each side's goal at sea: their carrier (for ours) or our carrier (for theirs), while it lives.
     function seaGoal(b, u) {
@@ -759,6 +1066,14 @@ var PA;
             return undefined;
         const g = u.side === 'ours' ? b.target : b.guard;
         return g && g.alive ? g : undefined;
+    }
+    // An unarmed unit (a truck, a merchant ship) still drives or sails its route.
+    function moveUnarmed(u, dt) {
+        const mover = MOVERS[u.kind];
+        if (mover === 'road' || mover === 'boat')
+            advanceRoute(u, dt);
+        else if (mover === 'sea')
+            seaRoute(u, dt);
     }
     // Step one battle: flag control, each unit's firing, movement and state, the waves, and the result.
     function stepBattle(b, targets, dt, host) {
@@ -796,8 +1111,10 @@ var PA;
             if (!u.alive)
                 continue;
             const gun = PA.KINDS[u.kind].gun;
-            if (!gun)
+            if (!gun) {
+                moveUnarmed(u, dt);
                 continue;
+            }
             u.cool = ((_a = u.cool) !== null && _a !== void 0 ? _a : 0) - dt;
             if (u.bstate === 'rest') {
                 u.stateT = ((_b = u.stateT) !== null && _b !== void 0 ? _b : 0) - dt;
@@ -844,15 +1161,21 @@ var PA;
                     u.stateT = REST_TIME;
                 }
             }
-            else if (mover === 'road') {
+            else if (mover === 'road' || mover === 'boat') {
                 if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.8)
                     advanceRoute(u, dt);
             }
             else if (mover === 'sea') {
-                const goal = seaGoal(b, u);
-                const speed = (_f = SEA_SPEED[u.kind]) !== null && _f !== void 0 ? _f : 0;
-                if (goal && speed > 0 && (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7))
-                    seaStep(u, goal.X, goal.Z, speed, dt);
+                if (u.route) {
+                    if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7)
+                        seaRoute(u, dt);
+                }
+                else {
+                    const goal = seaGoal(b, u);
+                    const speed = (_f = SEA_SPEED[u.kind]) !== null && _f !== void 0 ? _f : 0;
+                    if (goal && speed > 0 && (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7))
+                        seaStep(u, goal.X, goal.Z, speed, dt);
+                }
             }
             // Fire: at the target if there is one, otherwise at the plane when it is in reach.
             if (tgt) {
@@ -870,8 +1193,25 @@ var PA;
                 u.cool = gun.cool * (0.7 + host.rand() * 0.6);
             }
         }
-        // The result: a flag held, a carrier sunk, or the time run out.
-        if (b.flag) {
+        // The result: a flag held, a carrier sunk, a convoy stopped or through, the raid done, or the time run out.
+        if (b.kind === 'convoy' && b.dest && b.convoySide) {
+            const cv = targets.filter(t => t.bid === b.id && t.side === b.convoySide && PA.CONVOY_KINDS.includes(t.kind));
+            const [dx, dz] = b.dest;
+            const theirs = b.convoySide === 'theirs';
+            if (cv.some(t => t.alive && Math.hypot(t.X - dx, t.Z - dz) < 60))
+                decide(b, theirs ? 'lost' : 'won', host);
+            else if (!cv.some(t => t.alive))
+                decide(b, theirs ? 'won' : 'lost', host);
+            else if (b.t >= PA.BATTLE_LIMIT)
+                decide(b, 'lost', host);
+        }
+        else if (b.kind === 'raid') {
+            if (b.raid && b.raid.every(t => !t.alive))
+                decide(b, 'won', host);
+            else if (b.t >= PA.BATTLE_LIMIT)
+                decide(b, 'lost', host);
+        }
+        else if (b.flag) {
             if (b.flag.holder === 'ours')
                 decide(b, 'won', host);
             else if (b.t >= PA.BATTLE_LIMIT)
@@ -1784,6 +2124,34 @@ var PA;
         v.box(2, 0, 2, 8, 1, 3, 0x2e2a24); // firing slit
         return v;
     }
+    function transformer() {
+        const v = new PA.Voxels(10, 10, 12, 0.6);
+        v.box(0, 0, 0, 10, 10, 2, 0x8d9096); // concrete pad
+        v.box(1, 1, 2, 9, 9, 9, 0x5d646b); // the transformer tank
+        v.box(2, 2, 9, 8, 8, 10, 0xc9a24a); // the oil cooler
+        v.box(4, 4, 10, 6, 6, 12, 0x9aa3ab); // the bushing
+        v.paint((x, y, z, c) => (c === 0x5d646b && z === 2 && x % 2 === 0) ? 0x4a5057 : c);
+        return v;
+    }
+    function searchlight() {
+        const v = new PA.Voxels(4, 4, 14, 0.5);
+        v.box(0, 0, 0, 4, 4, 2, 0x6a7178); // the base
+        v.box(1, 1, 2, 3, 3, 12, 0x8a9096); // the mast
+        v.box(0, 0, 12, 4, 4, 14, 0xf6f2c8); // the lamp
+        return v;
+    }
+    function fastBoat() {
+        return warship(6, 14, 2, 0x5a6470, (v, cx) => {
+            v.box(cx - 1, 5, 2, cx + 2, 9, 5, 0xe6ecef); // the cabin
+        });
+    }
+    function merchant() {
+        return warship(12, 40, 3, 0x7a4a3a, (v, cx) => {
+            v.box(1, 6, 3, 11, 30, 6, 0xd9a441); // containers
+            v.box(1, 6, 6, 11, 30, 8, 0x3f7fb0);
+            v.box(cx - 2, 34, 3, cx + 2, 39, 8, 0xdde3e8); // the bridge
+        });
+    }
     function wagon() {
         const v = new PA.Voxels(8, 20, 8, 0.45);
         for (const y of [3, 16])
@@ -1899,6 +2267,11 @@ var PA;
         destroyer,
         sam_ship: samShip,
         bunker,
+        transformer,
+        searchlight,
+        riverboat: fastBoat,
+        fastboat: fastBoat,
+        merchant,
         flag: flagpole,
         rail: wagon,
         tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),
@@ -4080,7 +4453,7 @@ var PA;
             const left = m.targets.filter(t => t.alive && t.faction === undefined).length;
             // The countryside comes up ahead of the plane; a city base or island battle is fixed, not spawned.
             const theatre = (_b = this.missionSpec.theatre) !== null && _b !== void 0 ? _b : 'country';
-            const ground = this.settings.mode !== 'jet' || (theatre !== 'city' && theatre !== 'island');
+            const ground = this.settings.mode !== 'jet' || theatre === 'country' || theatre === 'free';
             if (ground && left < KEEP_AHEAD) {
                 m.targets.push(...PA.spawnTargets(this.rand, this.plane.Z + 420, 6, this.missionSpec.guns));
             }
@@ -4447,7 +4820,7 @@ var PA;
     // Returns null in the countryside, where the country painter below does the work.
     function theatreGround(X, Z, t) {
         const th = PA.theatreAt(X, Z);
-        if (th === 'country')
+        if (PA.isCountryTh(th))
             return null;
         if (PA.onRunway(X, Z)) {
             if (Math.abs(X) < 0.4 && mod(Z, 16) < 8)
@@ -4467,6 +4840,52 @@ var PA;
                 return [238, 222, 172, false]; // beach
             const m = 0.9 + 0.2 * PA.hash2(Math.floor(X / 24), Math.floor(Z / 24));
             return [120 * m, 178 * m, 90 * m, false]; // grass
+        }
+        if (th === 'desert') {
+            // Sand, with the dune crests a shade paler and a little mottling.
+            const m = 0.92 + 0.14 * PA.noise2(X / 40 + 3.1, Z / 40 - 2.2);
+            const crest = Math.sin(X * 0.09 + Z * 0.035) > 0.7 ? 1.06 : 1;
+            return [222 * m * crest, 186 * m * crest, 124 * m * crest, false];
+        }
+        if (th === 'mountain') {
+            const o = PA.originOf('mountain');
+            if (Math.abs(X - o.x) < 7)
+                return [62, 62, 66, false]; // the valley road
+            const h = PA.groundAt(X, Z);
+            if (h > 230)
+                return [240, 244, 248, false]; // snow on the peaks
+            if (h > 140)
+                return [128, 124, 120, false]; // bare rock
+            const m = 0.9 + 0.2 * PA.hash2(Math.floor(X / 30), Math.floor(Z / 30));
+            return [104 * m, 150 * m, 82 * m, false]; // grass and scrub
+        }
+        if (th === 'river') {
+            if (PA.bridgeAt(X, Z))
+                return mod(Z, 3) < 0.5 ? [150, 120, 88, false] : [120, 96, 70, false]; // the planks
+            const d = PA.riverD(X, Z);
+            if (d < PA.RIVER_HALF) {
+                const glint = Math.sin(t * 1.6 + X * 0.05 + Z * 0.09) > 0.7;
+                return glint ? [170, 220, 236, false] : [60, 118, 158, true];
+            }
+            if (d < PA.RIVER_HALF + 14)
+                return [196, 176, 128, false]; // the sand of the bank
+            const m = 0.85 + 0.3 * PA.hash2(Math.floor(X / 12), Math.floor(Z / 12));
+            return [46 * m, 104 * m, 56 * m, false]; // jungle
+        }
+        if (th === 'harbour') {
+            const o = PA.originOf('harbour');
+            const u = X - o.x, v = Z - o.z, q = PA.quayU(v);
+            if (u > q) {
+                // The harbour's sea, shallow by the quay and deep out.
+                const deep = Math.min(1, (u - q) / 90);
+                if (u - q < 6 && Math.sin(t * 2.2 + v * 0.08) > -0.2)
+                    return [246, 248, 246, false];
+                return [112 - 40 * deep, 196 - 50 * deep, 226 - 20 * deep, true];
+            }
+            if (u > q - 40)
+                return mod(v, 12) < 1 ? [120, 118, 114, false] : [176, 172, 164, false]; // the quay, with joints
+            const m = 0.9 + 0.2 * PA.hash2(Math.floor(X / 24), Math.floor(Z / 24));
+            return [120 * m, 170 * m, 96 * m, false];
         }
         // City: streets every 120 m from its origin, the trench band, and blocks of parks and paving.
         const o = PA.THEATRE.active === 'free' ? PA.CITY_FREE : PA.CITY_ORIGIN;
@@ -5160,7 +5579,7 @@ var PA;
         return pack(r0 + (c[0] - r0) * a, g0 + (c[1] - g0) * a, b0 + (c[2] - b0) * a);
     }
     // Models that float: they bob on the sea.
-    const SEA_MODELS = new Set(['ship', 'carrier', 'battleship', 'destroyer', 'sam_ship']);
+    const SEA_MODELS = new Set(['ship', 'carrier', 'battleship', 'destroyer', 'sam_ship', 'fastboat', 'merchant']);
     // Which model a target uses, and which way it faces.
     function modelOf(t) {
         if (t.kind === 'city')
@@ -6881,6 +7300,11 @@ var PA;
             return 'Victory! The fight is ours.';
         if (bs.some(b => b.result === 'lost'))
             return 'Defeat. Flying the fight again.';
+        // Many fights on one map (the free-for-all): a count, not a line for each.
+        if (bs.length > 2) {
+            const won = bs.filter(b => b.result === 'won').length;
+            return won + ' of ' + bs.length + ' fights won · ' + Math.floor(bs[0].t / 60) + ' min · wave ' + Math.max(...bs.map(b => b.waves));
+        }
         const parts = bs.map(b => {
             var _a;
             if (b.result === 'won')
@@ -6889,6 +7313,12 @@ var PA;
                 return 'flag ' + Math.round(((b.flag.control + 45) / 90) * 100) + '% ours';
             if (b.target)
                 return 'their carrier ' + Math.max(0, b.target.hp) + ' of ' + ((_a = b.target.maxHp) !== null && _a !== void 0 ? _a : b.target.hp) + ' hits';
+            if (b.kind === 'raid' && b.raid)
+                return b.raid.filter(t => t.alive).length + ' of ' + b.raid.length + ' transformers left';
+            if (b.kind === 'convoy' && b.convoySide) {
+                const left = g.mission.targets.filter(t => t.bid === b.id && t.side === b.convoySide && t.alive && PA.CONVOY_KINDS.includes(t.kind)).length;
+                return b.convoySide === 'theirs' ? 'convoy ' + left + ' to stop' : 'merchants ' + left + ' to get through';
+            }
             return 'battle';
         });
         return parts.join(' · ') + ' · ' + Math.floor(bs[0].t / 60) + ' min · wave ' + bs[0].waves;

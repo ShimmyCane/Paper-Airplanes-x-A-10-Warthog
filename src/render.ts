@@ -237,7 +237,7 @@ namespace PA {
   // Returns null in the countryside, where the country painter below does the work.
   function theatreGround(X: number, Z: number, t: number): [number, number, number, boolean] | null {
     const th = theatreAt(X, Z);
-    if (th === 'country') return null;
+    if (isCountryTh(th)) return null;
     if (onRunway(X, Z)) {
       if (Math.abs(X) < 0.4 && mod(Z, 16) < 8) return [240, 236, 224, false];   // centre line
       return [96, 100, 108, false];
@@ -253,6 +253,45 @@ namespace PA {
       if (h < 1.5) return [238, 222, 172, false];                             // beach
       const m = 0.9 + 0.2 * hash2(Math.floor(X / 24), Math.floor(Z / 24));
       return [120 * m, 178 * m, 90 * m, false];                              // grass
+    }
+    if (th === 'desert') {
+      // Sand, with the dune crests a shade paler and a little mottling.
+      const m = 0.92 + 0.14 * noise2(X / 40 + 3.1, Z / 40 - 2.2);
+      const crest = Math.sin(X * 0.09 + Z * 0.035) > 0.7 ? 1.06 : 1;
+      return [222 * m * crest, 186 * m * crest, 124 * m * crest, false];
+    }
+    if (th === 'mountain') {
+      const o = originOf('mountain');
+      if (Math.abs(X - o.x) < 7) return [62, 62, 66, false];                 // the valley road
+      const h = groundAt(X, Z);
+      if (h > 230) return [240, 244, 248, false];                             // snow on the peaks
+      if (h > 140) return [128, 124, 120, false];                             // bare rock
+      const m = 0.9 + 0.2 * hash2(Math.floor(X / 30), Math.floor(Z / 30));
+      return [104 * m, 150 * m, 82 * m, false];                               // grass and scrub
+    }
+    if (th === 'river') {
+      if (bridgeAt(X, Z)) return mod(Z, 3) < 0.5 ? [150, 120, 88, false] : [120, 96, 70, false];   // the planks
+      const d = riverD(X, Z);
+      if (d < RIVER_HALF) {
+        const glint = Math.sin(t * 1.6 + X * 0.05 + Z * 0.09) > 0.7;
+        return glint ? [170, 220, 236, false] : [60, 118, 158, true];
+      }
+      if (d < RIVER_HALF + 14) return [196, 176, 128, false];                 // the sand of the bank
+      const m = 0.85 + 0.3 * hash2(Math.floor(X / 12), Math.floor(Z / 12));
+      return [46 * m, 104 * m, 56 * m, false];                                // jungle
+    }
+    if (th === 'harbour') {
+      const o = originOf('harbour');
+      const u = X - o.x, v = Z - o.z, q = quayU(v);
+      if (u > q) {
+        // The harbour's sea, shallow by the quay and deep out.
+        const deep = Math.min(1, (u - q) / 90);
+        if (u - q < 6 && Math.sin(t * 2.2 + v * 0.08) > -0.2) return [246, 248, 246, false];
+        return [112 - 40 * deep, 196 - 50 * deep, 226 - 20 * deep, true];
+      }
+      if (u > q - 40) return mod(v, 12) < 1 ? [120, 118, 114, false] : [176, 172, 164, false];   // the quay, with joints
+      const m = 0.9 + 0.2 * hash2(Math.floor(X / 24), Math.floor(Z / 24));
+      return [120 * m, 170 * m, 96 * m, false];
     }
     // City: streets every 120 m from its origin, the trench band, and blocks of parks and paving.
     const o = THEATRE.active === 'free' ? CITY_FREE : CITY_ORIGIN;
@@ -741,7 +780,7 @@ namespace PA {
   }
 
   // Models that float: they bob on the sea.
-  const SEA_MODELS = new Set(['ship', 'carrier', 'battleship', 'destroyer', 'sam_ship']);
+  const SEA_MODELS = new Set(['ship', 'carrier', 'battleship', 'destroyer', 'sam_ship', 'fastboat', 'merchant']);
 
   // Which model a target uses, and which way it faces.
   function modelOf(t: Target): string {

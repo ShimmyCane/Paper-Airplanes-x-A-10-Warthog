@@ -1511,7 +1511,7 @@ namespace PA {
       const left = m.targets.filter(t => t.alive && t.faction === undefined).length;
       // The countryside comes up ahead of the plane; a city base or island battle is fixed, not spawned.
       const theatre = this.missionSpec.theatre ?? 'country';
-      const ground = this.settings.mode !== 'jet' || (theatre !== 'city' && theatre !== 'island');
+      const ground = this.settings.mode !== 'jet' || theatre === 'country' || theatre === 'free';
       if (ground && left < KEEP_AHEAD) {
         m.targets.push(...spawnTargets(this.rand, this.plane.Z + 420, 6, this.missionSpec.guns));
       }

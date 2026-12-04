@@ -159,3 +159,10 @@
 - **Use one shape for the same field on different units.** `stateT` was declared twice (fighters and battle units); one declaration with a comment covers both, and the compiler flags the second.
 - **Give a screenshot the level's own number.** `missionFor` maps 17 back to the first level, so the new levels are 14, 15 and 16. Check the name in the shot before judging it.
 
+## 2026-12-04 (round 25, five more theatres and the eight-zone free-for-all)
+
+- **Put one origin per theatre and write its ground in local metres.** The same layout then works as a level and as a zone of the big map, with no second set of numbers to keep in step.
+- **Fade a zone into its neighbour with a weight, not a cut.** Blending the zone's height with the countryside by a weight that reaches 0 at the edge kept the ground continuous, and the cut-off test stays simple.
+- **An unarmed unit needs its own movement path.** The battle loop skipped anything with no gun, so the trucks never drove. The convoy test caught it.
+- **Soak-test every level headless, not only the tests.** A long run of each level found no exceptions, and showed that one fight (the night raid) stalls without the player's help. That is a balance question for a play-test, not a bug.
+

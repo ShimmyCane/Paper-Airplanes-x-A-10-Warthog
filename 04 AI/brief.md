@@ -193,6 +193,6 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 
 - Levels 14 City Base, 15 Island Battle and 16 Free-for-All (jet mode). `src/battle.ts` lays out each fight from its seed; `stepBattle` runs units, flag control, waves and the result. The game's `battleHit`, `battleHost` and `updateBattles` wire it in.
 - Ground: `theatreGround` in `render.ts` paints island and city ground per pixel; `theatreAt` picks the zone, so the free-for-all blends them.
-- Five more theatres are planned in convo v0.29 (desert convoy, mountain pass, river crossing, night raid, harbour). Not built; waiting on Jimmy's order.
-- Open: island sea reads pale at range (fog); free-for-all still spawns countryside bases along the route; battle levels are jet only.
+- 0.33 (convo v0.29–v0.30): five more theatres as levels 16–20 (desert convoy, mountain pass, river crossing, night raid, harbour escort), and the free-for-all (21) holds all eight. `src/theatres.ts` holds each theatre's ground in local metres from its origin, and zones fade into the countryside over 400 m. `battle.ts` has the convoy and raid kinds and unarmed movement along routes.
+- Open: night raid is lost to the waves without the plane's help (balance after a play-test); island sea reads pale at range (fog); free-for-all spawns countryside bases along the route; battle levels are jet only.
 

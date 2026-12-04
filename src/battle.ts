@@ -1,9 +1,11 @@
 namespace PA {
   // ---- Battles: two forces with an objective, support, retreat and waves ------------------
-  // A theatre's fight is laid out once, from its seed (makeBattles). While it is undecided,
-  // stepBattle moves the units along their routes or at sea, lets each unit fire at the nearest
+  // A theatre's fights are laid out once, from their seeds (makeBattles). While one is undecided,
+  // stepBattle moves the units along their routes or at sea, lets each armed unit fire at the nearest
   // enemy in reach, has nearby allies draw on the same target, pulls a badly hit unit back to rest,
   // and launches a fresh wave on each side every WAVE_EVERY seconds.
+  // Four kinds of fight: a flag (hold a ring), a sink (their carrier), a convoy (stop it, or get one
+  // through to its destination) and a raid (destroy the targets).
 
   export const BATTLE_EXPECT = 600;   // seconds: a battle is expected to be over in ten minutes
   export const WAVE_EVERY = 900;      // seconds: a fresh wave every fifteen minutes while it is undecided
@@ -15,6 +17,9 @@ namespace PA {
   const REST_TIME = 90;               // seconds a retreated unit rests before it rejoins
   const FLAG_TAKE = 45;               // seconds of uncontested control to take the flag
   const ROAD_SPEED = 4;               // battle vehicles drive this many times faster than traffic
+  // Speeds on a route, metres a second, where a unit is not a battle vehicle (convoys, boats).
+  const ROUTE_SPEED: { [k: string]: number } = { truck: 9, riverboat: 10, fastboat: 9, merchant: 6, destroyer: 6 };
+  export const CONVOY_KINDS = ['truck', 'merchant'];
   export const CITY_ORIGIN = { x: 0, z: 0 };
   export const CITY_FREE = { x: -1560, z: 2640 };   // multiples of 120, so the streets line up on the origin
   const SEA_FREE = { x: 2200, z: 0 };
@@ -30,12 +35,13 @@ namespace PA {
     decided: (b: Battle) => void;
   }
 
-  const MOVERS: { [k: string]: 'road' | 'sea' | 'static' } = {
-    tank_mbt: 'road', tank_light: 'road', apc: 'road',
-    destroyer: 'sea', sam_ship: 'sea', battleship: 'sea', carrier: 'sea',
-    bunker: 'static', flak: 'static', sam: 'static',
+  const MOVERS: { [k: string]: 'road' | 'sea' | 'boat' | 'static' } = {
+    tank_mbt: 'road', tank_light: 'road', apc: 'road', truck: 'road',
+    destroyer: 'sea', sam_ship: 'sea', battleship: 'sea', carrier: 'sea', fastboat: 'sea', merchant: 'sea',
+    riverboat: 'boat',
+    bunker: 'static', flak: 'static', sam: 'static', searchlight: 'static', transformer: 'static',
   };
-  const SEA_SPEED: { [k: string]: number } = { destroyer: 11, sam_ship: 9, battleship: 7, carrier: 0 };
+  const SEA_SPEED: { [k: string]: number } = { destroyer: 11, sam_ship: 9, battleship: 7, carrier: 0, fastboat: 9 };
   const RETREATS = (k: string) => k === 'tank_mbt' || k === 'tank_light' || k === 'apc' || k === 'destroyer' || k === 'sam_ship';
 
   // The nearest water (or land) to a point, found by a ring search: a planned position that falls on the
@@ -102,6 +108,7 @@ namespace PA {
     out.push(unit('flak', 'ours', [ox + 80, oz + 230], id, rand));
     return {
       id, name: 'City base', kind: 'flag', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      wave: 'tanks', goal: [ox, tz - 20],
       flag: { X: ox, Z: tz - 20, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
       spawns: { ours: [sx, sz], theirs: [ox, oz + 3000] },
     };
@@ -129,37 +136,182 @@ namespace PA {
     out.push(unit('sam', 'theirs', nearLand(ox + 950, oz + 2360), id, rand));
     return {
       id, name: 'Island battle', kind: 'sink', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      wave: 'boats', goal: sea(0, 2600),
       target: theirCarrier, guard: ourCarrier,
       spawns: { ours: sea(-250, 1600), theirs: sea(1100, 3900) },
     };
   }
 
-  // The fights of a theatre: a city base, an island sea, or both, with the countryside in the free-for-all.
+  // The desert convoy: six trucks, two armoured cars and two light tanks drive north to the town across
+  // the dunes. SAM sites on the dunes cover the road; our tanks, an APC and flak come from the south to stop it.
+  function desertBattle(o: { x: number; z: number }, id: number, rand: () => number, out: Target[]): Battle {
+    const ox = o.x, oz = o.z;
+    const dest: [number, number] = [ox - 150, oz + 1000];
+    const route: [number, number][] = [dest];
+    const cx = ox - 150, cz = oz - 1000;
+    for (let i = 0; i < 6; i++) {
+      out.push(unit('truck', 'theirs', [cx + (i % 3 - 1) * 14, cz - Math.floor(i / 3) * 18], id, rand, route));
+    }
+    out.push(unit('apc', 'theirs', [cx, cz - 40], id, rand, route));
+    out.push(unit('tank_light', 'theirs', [cx - 30, cz - 70], id, rand, route));
+    out.push(unit('tank_light', 'theirs', [cx + 30, cz - 70], id, rand, route));
+    out.push(unit('sam', 'theirs', [ox - 420, oz + 200], id, rand));
+    out.push(unit('sam', 'theirs', [ox + 380, oz + 520], id, rand));
+    out.push(unit('flak', 'theirs', [ox + 120, oz + 160], id, rand));
+    out.push(unit('tank_mbt', 'theirs', [ox - 150, oz + 260], id, rand));
+    const sx = ox + 300, sz = oz - 1300;
+    out.push(unit('tank_mbt', 'ours', [sx, sz], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+    out.push(unit('tank_mbt', 'ours', [sx + 20, sz - 20], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+    out.push(unit('tank_light', 'ours', [sx - 20, sz - 20], id, rand, [[ox + 40, oz - 300], [ox - 40, oz + 100]]));
+    out.push(unit('apc', 'ours', [sx + 40, sz - 40], id, rand, [[ox + 60, oz - 300], [ox - 60, oz + 100]]));
+    out.push(unit('flak', 'ours', [sx + 60, sz - 70], id, rand));
+    return {
+      id, name: 'Desert convoy', kind: 'convoy', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      convoySide: 'theirs', dest, wave: 'tanks', goal: [ox - 150, oz + 300],
+      spawns: { ours: [sx, sz], theirs: [cx, cz] },
+    };
+  }
+
+  // The mountain pass: a valley road between ridges. Their guns are on the slopes, and their tanks hold
+  // the flag at the pass. Our tanks come up the valley from the south.
+  function mountainBattle(o: { x: number; z: number }, id: number, rand: () => number, out: Target[]): Battle {
+    const ox = o.x, oz = o.z;
+    const fx = ox, fz = oz + 60;
+    out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 260], id, rand));
+    out.push(unit('tank_mbt', 'theirs', [ox + 60, oz + 260], id, rand));
+    out.push(unit('tank_light', 'theirs', [ox - 16, oz + 92], id, rand));
+    out.push(unit('bunker', 'theirs', [ox - 120, oz + 120], id, rand));
+    out.push(unit('bunker', 'theirs', [ox + 120, oz + 120], id, rand));
+    out.push(unit('flak', 'theirs', [ox - 300, oz + 200], id, rand));
+    out.push(unit('sam', 'theirs', [ox + 300, oz + 200], id, rand));
+    const flag: Target = { kind: 'flag', X: fx, Z: fz, alive: true, points: 0, hp: 1, cool: 0 };
+    out.push(flag);
+    const sx = ox, sz = oz - 700;
+    out.push(unit('tank_mbt', 'ours', [sx - 40, sz], id, rand, [[fx - 30, fz - 20]]));
+    out.push(unit('tank_mbt', 'ours', [sx + 40, sz], id, rand, [[fx + 30, fz - 20]]));
+    out.push(unit('tank_light', 'ours', [sx, sz - 30], id, rand, [[fx, fz - 30]]));
+    out.push(unit('apc', 'ours', [sx, sz - 60], id, rand, [[fx, fz - 40]]));
+    return {
+      id, name: 'Mountain pass', kind: 'flag', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      wave: 'tanks', goal: [fx, fz],
+      flag: { X: fx, Z: fz, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
+      spawns: { ours: [sx, sz], theirs: [ox, oz + 700] },
+    };
+  }
+
+  // The river crossing: our force on the south bank drives over the two bridges to take the flag on the
+  // north bank. Their bunkers, tanks and flak hold the far bank, and two riverboats patrol the water.
+  function riverBattle(o: { x: number; z: number }, id: number, rand: () => number, out: Target[]): Battle {
+    const ox = o.x, oz = o.z;
+    const fx = ox, fz = oz + 960;
+    out.push(unit('bunker', 'theirs', [ox - 120, oz + 1040], id, rand));
+    out.push(unit('bunker', 'theirs', [ox + 120, oz + 1040], id, rand));
+    out.push(unit('tank_mbt', 'theirs', [ox - 40, oz + 1000], id, rand));
+    out.push(unit('tank_light', 'theirs', [ox + 15, oz + 975], id, rand));
+    out.push(unit('flak', 'theirs', [ox + 200, oz + 1000], id, rand));
+    out.push(unit('sam', 'theirs', [ox - 200, oz + 1080], id, rand));
+    const patrol = (u: number): [number, number] => [ox + u, oz + riverV(u)];
+    out.push(unit('riverboat', 'theirs', patrol(-200), id, rand, [patrol(-300), patrol(300)]));
+    out.push(unit('riverboat', 'theirs', patrol(200), id, rand, [patrol(300), patrol(-300)]));
+    const flag: Target = { kind: 'flag', X: fx, Z: fz, alive: true, points: 0, hp: 1, cool: 0 };
+    out.push(flag);
+    const sz = oz - 300;
+    out.push(unit('tank_mbt', 'ours', [ox + 150, sz], id, rand, [[ox + 150, oz + 400], [ox + 150, oz + 900], [fx, fz - 30]]));
+    out.push(unit('tank_mbt', 'ours', [ox - 150, sz], id, rand, [[ox - 150, oz + 400], [ox - 150, oz + 900], [fx, fz - 30]]));
+    out.push(unit('tank_light', 'ours', [ox, sz - 40], id, rand, [[ox + 150, oz + 400], [ox + 150, oz + 900], [fx, fz - 30]]));
+    out.push(unit('apc', 'ours', [ox, sz - 80], id, rand, [[ox - 150, oz + 400], [ox - 150, oz + 900], [fx, fz - 30]]));
+    return {
+      id, name: 'River crossing', kind: 'flag', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      wave: 'tanks', goal: [fx, fz],
+      flag: { X: fx, Z: fz, r: 36, control: -FLAG_TAKE, holder: 'theirs' },
+      spawns: { ours: [ox, sz], theirs: [ox, oz + 1500] },
+    };
+  }
+
+  // The night raid: three transformers at the power station, with searchlights and flak round them and
+  // two tanks on guard. Our tanks come up from the south. Destroy the three before the time runs out.
+  function nightBattle(o: { x: number; z: number }, id: number, rand: () => number, out: Target[]): Battle {
+    const ox = o.x, oz = o.z;
+    const raid: Target[] = [];
+    for (const [dx, dz] of [[-120, 650], [0, 700], [120, 650]]) {
+      const t = unit('transformer', 'theirs', [ox + dx, oz + dz], id, rand);
+      raid.push(t);
+      out.push(t);
+    }
+    out.push(unit('searchlight', 'theirs', [ox - 300, oz + 450], id, rand));
+    out.push(unit('searchlight', 'theirs', [ox + 300, oz + 450], id, rand));
+    out.push(unit('searchlight', 'theirs', [ox - 260, oz + 900], id, rand));
+    out.push(unit('searchlight', 'theirs', [ox + 260, oz + 900], id, rand));
+    out.push(unit('flak', 'theirs', [ox - 200, oz + 760], id, rand));
+    out.push(unit('flak', 'theirs', [ox + 200, oz + 760], id, rand));
+    out.push(unit('tank_mbt', 'theirs', [ox - 60, oz + 820], id, rand));
+    out.push(unit('tank_light', 'theirs', [ox + 60, oz + 820], id, rand));
+    const sz = oz - 300;
+    out.push(unit('tank_mbt', 'ours', [ox - 40, sz], id, rand, [[ox - 40, oz + 300], [ox - 60, oz + 560]]));
+    out.push(unit('tank_mbt', 'ours', [ox + 40, sz], id, rand, [[ox + 40, oz + 300], [ox + 60, oz + 560]]));
+    out.push(unit('apc', 'ours', [ox, sz - 40], id, rand, [[ox, oz + 300]]));
+    out.push(unit('tank_light', 'ours', [ox + 20, sz - 70], id, rand, [[ox + 20, oz + 300]]));
+    return {
+      id, name: 'Night raid', kind: 'raid', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      wave: 'tanks', goal: [ox, oz + 700], raid,
+      spawns: { ours: [ox, sz], theirs: [ox, oz + 1500] },
+    };
+  }
+
+  // The harbour escort: three merchant ships leave the quay for the open sea to the north, with two
+  // destroyers. Their fast boats come out of the east to stop them. Keep one merchant through to the exit.
+  function harbourBattle(o: { x: number; z: number }, id: number, rand: () => number, out: Target[]): Battle {
+    const ox = o.x, oz = o.z;
+    const exit: [number, number] = [ox + 260, oz + 1400];
+    out.push(unit('merchant', 'ours', [ox + 260, oz - 800], id, rand, [exit]));
+    out.push(unit('merchant', 'ours', [ox + 300, oz - 780], id, rand, [exit]));
+    out.push(unit('merchant', 'ours', [ox + 240, oz - 760], id, rand, [exit]));
+    out.push(unit('destroyer', 'ours', [ox + 340, oz - 700], id, rand, [[ox + 300, oz + 1300]]));
+    out.push(unit('destroyer', 'ours', [ox + 220, oz - 660], id, rand, [[ox + 260, oz + 1300]]));
+    out.push(unit('fastboat', 'theirs', [ox + 640, oz - 200], id, rand, [[ox + 330, oz + 250]]));
+    out.push(unit('fastboat', 'theirs', [ox + 700, oz - 60], id, rand, [[ox + 330, oz + 250]]));
+    out.push(unit('fastboat', 'theirs', [ox + 600, oz + 120], id, rand, [[ox + 330, oz + 250]]));
+    out.push(unit('fastboat', 'theirs', [ox + 680, oz + 200], id, rand, [[ox + 330, oz + 250]]));
+    return {
+      id, name: 'Harbour escort', kind: 'convoy', t: 0, nextWave: WAVE_EVERY, waves: 1, result: 'ongoing',
+      convoySide: 'ours', dest: exit, wave: 'boats', goal: [ox + 300, oz + 400],
+      spawns: { ours: [ox + 300, oz - 700], theirs: [ox + 900, oz + 200] },
+    };
+  }
+
+  // The fights of a theatre: one level's fight, or in the free-for-all, all of them on the map.
+  const LAYOUTS: [Theatre, (o: { x: number; z: number }, id: number, rand: () => number, out: Target[]) => Battle][] = [
+    ['city', cityBattle], ['island', islandBattle], ['desert', desertBattle], ['mountain', mountainBattle],
+    ['river', riverBattle], ['night', nightBattle], ['harbour', harbourBattle],
+  ];
   export function makeBattles(theatre: Theatre, rand: () => number): { targets: Target[]; battles: Battle[] } {
     const targets: Target[] = [], battles: Battle[] = [];
-    if (theatre === 'city') battles.push(cityBattle(CITY_ORIGIN, 1, rand, targets));
-    if (theatre === 'island') battles.push(islandBattle({ x: 0, z: 0 }, 1, rand, targets));
     if (theatre === 'free') {
-      battles.push(cityBattle(CITY_FREE, 1, rand, targets));
-      battles.push(islandBattle(SEA_FREE, 2, rand, targets));
+      LAYOUTS.forEach(([th, make], i) => battles.push(make(ZONE_ORIGIN[th], i + 1, rand, targets)));
+    } else {
+      const found = LAYOUTS.find(([th]) => th === theatre);
+      if (found) battles.push(found[1]({ x: 0, z: 0 }, 1, rand, targets));
     }
     return { targets, battles };
   }
 
-  // A fresh wave for each side: two tanks and an APC on the road, or two destroyers at sea.
+  // A fresh wave for each side: tanks on the road, or boats at sea (a sink fight sends destroyers).
   function launchWave(b: Battle, targets: Target[], rand: () => number): void {
-    if (b.flag) {
-      const f = b.flag;
+    const [gx, gz] = b.goal;
+    if (b.wave === 'tanks') {
       const kinds: [string, number][] = [['tank_mbt', -14], ['tank_light', 14], ['apc', 0]];
       for (const [kind, lane] of kinds) {
-        targets.push(unit(kind, 'ours', [b.spawns.ours[0] + lane, b.spawns.ours[1]], b.id, rand, [[f.X + lane / 2, f.Z - 30]]));
-        targets.push(unit(kind, 'theirs', [b.spawns.theirs[0] + lane, b.spawns.theirs[1]], b.id, rand, [[f.X + lane / 2, f.Z + 70]]));
+        targets.push(unit(kind, 'ours', [b.spawns.ours[0] + lane, b.spawns.ours[1]], b.id, rand, [[gx + lane / 2, gz - 30]]));
+        targets.push(unit(kind, 'theirs', [b.spawns.theirs[0] + lane, b.spawns.theirs[1]], b.id, rand, [[gx + lane / 2, gz + 70]]));
       }
-    } else {
+    } else if (b.kind === 'sink') {
       targets.push(unit('destroyer', 'ours', [b.spawns.ours[0], b.spawns.ours[1] + 30], b.id, rand));
       targets.push(unit('destroyer', 'ours', [b.spawns.ours[0] + 40, b.spawns.ours[1]], b.id, rand));
       targets.push(unit('destroyer', 'theirs', [b.spawns.theirs[0], b.spawns.theirs[1] - 30], b.id, rand));
       targets.push(unit('destroyer', 'theirs', [b.spawns.theirs[0] + 40, b.spawns.theirs[1]], b.id, rand));
+    } else {
+      targets.push(unit('fastboat', 'ours', [b.spawns.ours[0], b.spawns.ours[1]], b.id, rand, [[gx, gz]]));
+      targets.push(unit('fastboat', 'theirs', [b.spawns.theirs[0], b.spawns.theirs[1]], b.id, rand, [[gx, gz]]));
     }
   }
 
@@ -190,11 +342,22 @@ namespace PA {
     }
   }
 
-  // Advance a road unit along its route; once at the last waypoint it holds.
+  // Advance a road or river unit along its route. A riverboat patrols: back to the first waypoint at the end.
   function advanceRoute(u: Target, dt: number): void {
+    if (!u.route || u.ri === undefined) return;
+    if (u.ri >= u.route.length && u.kind === 'riverboat') u.ri = 0;
+    if (u.ri >= u.route.length) return;
+    const [wx, wz] = u.route[u.ri];
+    const speed = ROUTE_SPEED[u.kind] ?? DRIVES[u.kind] * ROAD_SPEED;
+    if (moveTo(u, wx, wz, speed, dt) === 0) u.ri++;
+  }
+
+  // At sea along a route: steer round the land toward the next waypoint.
+  function seaRoute(u: Target, dt: number): void {
     if (!u.route || u.ri === undefined || u.ri >= u.route.length) return;
     const [wx, wz] = u.route[u.ri];
-    if (moveTo(u, wx, wz, DRIVES[u.kind] * ROAD_SPEED, dt) === 0) u.ri++;
+    if (Math.hypot(wx - u.X, wz - u.Z) < 30) { u.ri++; return; }
+    seaStep(u, wx, wz, ROUTE_SPEED[u.kind] ?? SEA_SPEED[u.kind] ?? 8, dt);
   }
 
   // Each side's goal at sea: their carrier (for ours) or our carrier (for theirs), while it lives.
@@ -202,6 +365,13 @@ namespace PA {
     if (b.kind !== 'sink') return undefined;
     const g = u.side === 'ours' ? b.target : b.guard;
     return g && g.alive ? g : undefined;
+  }
+
+  // An unarmed unit (a truck, a merchant ship) still drives or sails its route.
+  function moveUnarmed(u: Target, dt: number): void {
+    const mover = MOVERS[u.kind];
+    if (mover === 'road' || mover === 'boat') advanceRoute(u, dt);
+    else if (mover === 'sea') seaRoute(u, dt);
   }
 
   // Step one battle: flag control, each unit's firing, movement and state, the waves, and the result.
@@ -229,7 +399,7 @@ namespace PA {
     for (const u of mine) {
       if (!u.alive) continue;
       const gun = KINDS[u.kind].gun;
-      if (!gun) continue;
+      if (!gun) { moveUnarmed(u, dt); continue; }
       u.cool = (u.cool ?? 0) - dt;
       if (u.bstate === 'rest') {
         u.stateT = (u.stateT ?? 0) - dt;
@@ -262,12 +432,16 @@ namespace PA {
         const left = mover === 'sea' ? moveTo(u, u.start![0], u.start![1], SEA_SPEED[u.kind] || 8, dt)
           : moveTo(u, u.start![0], u.start![1], DRIVES[u.kind] * ROAD_SPEED, dt);
         if (left < 30) { u.bstate = 'rest'; u.stateT = REST_TIME; }
-      } else if (mover === 'road') {
+      } else if (mover === 'road' || mover === 'boat') {
         if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.8) advanceRoute(u, dt);
       } else if (mover === 'sea') {
-        const goal = seaGoal(b, u);
-        const speed = SEA_SPEED[u.kind] ?? 0;
-        if (goal && speed > 0 && (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7)) seaStep(u, goal.X, goal.Z, speed, dt);
+        if (u.route) {
+          if (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7) seaRoute(u, dt);
+        } else {
+          const goal = seaGoal(b, u);
+          const speed = SEA_SPEED[u.kind] ?? 0;
+          if (goal && speed > 0 && (!tgt || Math.hypot(tgt.X - u.X, tgt.Z - u.Z) > gun.range * 0.7)) seaStep(u, goal.X, goal.Z, speed, dt);
+        }
       }
 
       // Fire: at the target if there is one, otherwise at the plane when it is in reach.
@@ -283,8 +457,18 @@ namespace PA {
       }
     }
 
-    // The result: a flag held, a carrier sunk, or the time run out.
-    if (b.flag) {
+    // The result: a flag held, a carrier sunk, a convoy stopped or through, the raid done, or the time run out.
+    if (b.kind === 'convoy' && b.dest && b.convoySide) {
+      const cv = targets.filter(t => t.bid === b.id && t.side === b.convoySide && CONVOY_KINDS.includes(t.kind));
+      const [dx, dz] = b.dest;
+      const theirs = b.convoySide === 'theirs';
+      if (cv.some(t => t.alive && Math.hypot(t.X - dx, t.Z - dz) < 60)) decide(b, theirs ? 'lost' : 'won', host);
+      else if (!cv.some(t => t.alive)) decide(b, theirs ? 'won' : 'lost', host);
+      else if (b.t >= BATTLE_LIMIT) decide(b, 'lost', host);
+    } else if (b.kind === 'raid') {
+      if (b.raid && b.raid.every(t => !t.alive)) decide(b, 'won', host);
+      else if (b.t >= BATTLE_LIMIT) decide(b, 'lost', host);
+    } else if (b.flag) {
       if (b.flag.holder === 'ours') decide(b, 'won', host);
       else if (b.t >= BATTLE_LIMIT) decide(b, 'lost', host);
     } else if (b.target && !b.target.alive) decide(b, 'won', host);

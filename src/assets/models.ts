@@ -386,6 +386,38 @@ namespace PA {
     return v;
   }
 
+  function transformer(): Voxels {
+    const v = new Voxels(10, 10, 12, 0.6);
+    v.box(0, 0, 0, 10, 10, 2, 0x8d9096);                             // concrete pad
+    v.box(1, 1, 2, 9, 9, 9, 0x5d646b);                               // the transformer tank
+    v.box(2, 2, 9, 8, 8, 10, 0xc9a24a);                              // the oil cooler
+    v.box(4, 4, 10, 6, 6, 12, 0x9aa3ab);                             // the bushing
+    v.paint((x, y, z, c) => (c === 0x5d646b && z === 2 && x % 2 === 0) ? 0x4a5057 : c);
+    return v;
+  }
+
+  function searchlight(): Voxels {
+    const v = new Voxels(4, 4, 14, 0.5);
+    v.box(0, 0, 0, 4, 4, 2, 0x6a7178);                               // the base
+    v.box(1, 1, 2, 3, 3, 12, 0x8a9096);                              // the mast
+    v.box(0, 0, 12, 4, 4, 14, 0xf6f2c8);                             // the lamp
+    return v;
+  }
+
+  function fastBoat(): Voxels {
+    return warship(6, 14, 2, 0x5a6470, (v, cx) => {
+      v.box(cx - 1, 5, 2, cx + 2, 9, 5, 0xe6ecef);                   // the cabin
+    });
+  }
+
+  function merchant(): Voxels {
+    return warship(12, 40, 3, 0x7a4a3a, (v, cx) => {
+      v.box(1, 6, 3, 11, 30, 6, 0xd9a441);                           // containers
+      v.box(1, 6, 6, 11, 30, 8, 0x3f7fb0);
+      v.box(cx - 2, 34, 3, cx + 2, 39, 8, 0xdde3e8);                 // the bridge
+    });
+  }
+
   function wagon(): Voxels {
     const v = new Voxels(8, 20, 8, 0.45);
     for (const y of [3, 16]) v.box(1, y - 2, 0, 7, y + 2, 2, 0x33383d);
@@ -504,6 +536,11 @@ namespace PA {
     destroyer,
     sam_ship: samShip,
     bunker,
+    transformer,
+    searchlight,
+    riverboat: fastBoat,
+    fastboat: fastBoat,
+    merchant,
     flag: flagpole,
     rail: wagon,
     tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),
