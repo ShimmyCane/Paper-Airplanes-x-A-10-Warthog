@@ -233,6 +233,38 @@ namespace PA {
   }
 
   // The ground's colour at (X, Z), seen along the unit ray (dx, dy, dz) from distance dist.
+  // The island and city theatres (and their zones in the free-for-all) paint their own ground.
+  // Returns null in the countryside, where the country painter below does the work.
+  function theatreGround(X: number, Z: number, t: number): [number, number, number, boolean] | null {
+    const th = theatreAt(X, Z);
+    if (th === 'country') return null;
+    if (onRunway(X, Z)) {
+      if (Math.abs(X) < 0.4 && mod(Z, 16) < 8) return [240, 236, 224, false];   // centre line
+      return [96, 100, 108, false];
+    }
+    if (th === 'island') {
+      const h = islandH(X, Z);
+      if (h < 0.5) {
+        // Sea: shallows by the beach, deep blue out, with a glint of surf.
+        const shallow = h > -0.5;
+        if (shallow && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0.6) return [246, 248, 244, false];
+        return shallow ? [112, 200, 228, true] : [84, 164, 214, true];
+      }
+      if (h < 1.5) return [238, 222, 172, false];                             // beach
+      const m = 0.9 + 0.2 * hash2(Math.floor(X / 24), Math.floor(Z / 24));
+      return [120 * m, 178 * m, 90 * m, false];                              // grass
+    }
+    // City: streets every 120 m from its origin, the trench band, and blocks of parks and paving.
+    const o = THEATRE.active === 'free' ? CITY_FREE : CITY_ORIGIN;
+    const u = X - o.x, v = Z - o.z;
+    if (Math.abs(v - TRENCH_DZ) < 6 && Math.abs(u) < TRENCH_HALF) {
+      return mod(u, 8) < 4 ? [206, 186, 140, false] : [120, 104, 84, false];   // sandbags and the trench floor
+    }
+    if (mod(u, 120) < 9 || mod(v, 120) < 9) return [150, 150, 156, false];     // streets
+    if (hash2(Math.floor(u / 120), Math.floor(v / 120)) < 0.22) return [120, 170, 96, false];   // a park
+    return [196, 192, 184, false];                                              // paving
+  }
+
   function groundColor(X: number, Z: number, dist: number, dx: number, dy: number, dz: number, t: number): number {
     const fog = fogAt(dist);
     if (fog > 0.985) return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
@@ -243,7 +275,9 @@ namespace PA {
     const coast = coastAt(Z);
     const seaD = X - coast;
 
-    if (seaD > -24) {
+    const tg = theatreGround(X, Z, t);
+    if (tg) { r = tg[0]; g = tg[1]; b = tg[2]; water = tg[3]; }
+    else if (seaD > -24) {
       // The coast: a sand beach, then surf, shallows and the deep sea.
       if (seaD < 0) { r = 238; g = 222; b = 172; }
       else {
@@ -706,6 +740,9 @@ namespace PA {
     age?: number;          // a wreck: seconds since it was destroyed
   }
 
+  // Models that float: they bob on the sea.
+  const SEA_MODELS = new Set(['ship', 'carrier', 'battleship', 'destroyer', 'sam_ship']);
+
   // Which model a target uses, and which way it faces.
   function modelOf(t: Target): string {
     if (t.kind === 'city') return ['city', 'city1', 'city2'][Math.floor(hash2(Math.round(t.X), Math.round(t.Z)) * 3) % 3];
@@ -713,6 +750,7 @@ namespace PA {
   }
 
   function yawOf(t: Target): number {
+    if (t.side) return t.vH ?? 0;                              // battle units face where they are heading
     if (t.kind.startsWith('rival')) return t.vH ?? 0;
     if (t.faction === 'enemy' && t.vH !== undefined) return t.vH;
     if (t.faction === 'ally' && t.orbit) return Math.atan2(-Math.sin(t.orbit.ang), Math.cos(t.orbit.ang));
@@ -819,7 +857,7 @@ namespace PA {
     const p = g.plane;
     for (const th of things) {
       const m = litModel(th.name);
-      const ship = th.name === 'ship';
+      const ship = SEA_MODELS.has(th.name);
       const base = ship ? th.base + Math.sin(time * 0.9 + th.phase) * 0.25 : th.base;
       const pose = poseOf(c, m, th.X, base, th.Z, th.yaw);
       if (!pose) continue;

@@ -549,12 +549,28 @@ namespace PA {
       const r = g.race;
       return 'Lap ' + Math.min(r.lap, r.laps) + ' of ' + r.laps + ' · gate ' + (r.next + 1) + ' of ' + g.mission.hoops.length + ' · ' + ordinal(r.place);
     }
+    if (goal === 'battle') return battleText(g);
     if (isOrderedGoal(goal)) {
       const n = g.mission.hoops.length;
       return (goal === 'dots' ? 'Dot ' : 'Ring ') + Math.min(n, g.hoopsPassed + 1) + ' of ' + n;
     }
     return 'Mission ' + g.missionNumber + ': ' + (goal === 'air' ? 'shoot down ' : 'destroy ') + left + ' more '
       + (goal === 'air' ? 'fighter' : goal === 'ship' ? 'ship' : 'ground target') + (left === 1 ? '' : 's');
+  }
+
+  // A battle level: the flag held, or the carrier's hits left to sink, the waves so far, and the clock.
+  function battleText(g: Game): string {
+    const bs = g.mission.battles ?? [];
+    if (bs.length === 0) return 'Mission ' + g.missionNumber;
+    if (bs.every(b => b.result === 'won')) return 'Victory! The fight is ours.';
+    if (bs.some(b => b.result === 'lost')) return 'Defeat. Flying the fight again.';
+    const parts = bs.map(b => {
+      if (b.result === 'won') return 'won';
+      if (b.kind === 'flag' && b.flag) return 'flag ' + Math.round(((b.flag.control + 45) / 90) * 100) + '% ours';
+      if (b.target) return 'their carrier ' + Math.max(0, b.target.hp) + ' of ' + (b.target.maxHp ?? b.target.hp) + ' hits';
+      return 'battle';
+    });
+    return parts.join(' · ') + ' · ' + Math.floor(bs[0].t / 60) + ' min · wave ' + bs[0].waves;
   }
 
   // The solar clock in the readout: the time, and what the sun is doing.
