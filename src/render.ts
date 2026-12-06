@@ -572,9 +572,12 @@ namespace PA {
   function paintBackground(ctx: CanvasRenderingContext2D, g: Game, c: Cam): void {
     // The background is painted per device pixel: WD × HD of them, each a ray through the
     // camera. F is the focal length in device pixels.
-    // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
-    simpleLook = g.settings.abstract === 1;
-    const PR = simpleLook ? 0.5 : g.settings.detail === 0 ? 1 : RES;   // Simple paints a quarter of the pixels of High
+    // Graphics level (1 bare minimum … 5 high-end) sets the paint scale PR: 0.5, 1 or RES (2), scaled up on the way out.
+    // Level 1 is also flat: coarse ground and no cloud shadows.
+    const level = Math.min(5, Math.max(1, Math.round(g.settings.graphics || 3)));
+    simpleLook = level === 1;
+    const PR = level <= 2 ? 0.5 : level === 3 ? 1 : RES;
+    const hillPasses = level === 5 ? 2 : 1;   // the second hill check is the finest step; levels 1-4 skip it
     const WD = W * PR, HD = H * PR, F = FOCAL * PR;
     if (!bg || bg.width !== WD || bg.height !== HD) {
       bgCv = document.createElement('canvas');
@@ -602,7 +605,7 @@ namespace PA {
           // The ray meets the land where the land is, not at sea level: two steps onto the hill.
           let tt = -camY / dy;
           // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
-          const passes = tt * len > HAZE_END ? 0 : PR < RES ? 1 : 2;
+          const passes = tt * len > HAZE_END ? 0 : hillPasses;
           for (let k = 0; k < passes; k++) {
             readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS || simpleLook);
             tt = Math.max(1, (fHill - camY) / dy);

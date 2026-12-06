@@ -5,7 +5,7 @@ namespace PA {
   const DEFAULTS: Settings = {
     mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
     volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-    forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, abstract: 0, autoReload: 1,
+    forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, graphics: 3, autoReload: 1,
     enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
     ringSize: 1, ringHeight: 1,
   };
@@ -737,7 +737,11 @@ namespace PA {
       const key = input.dataset.key as keyof Settings;
       const label = document.getElementById(input.id + 'Value');
       input.value = String(settings[key]);
-      const show = () => { if (label) label.textContent = input.value + (input.dataset.unit || ''); };
+      const names = input.dataset.labels ? input.dataset.labels.split('|') : null;
+      const show = () => {
+        if (!label) return;
+        label.textContent = names ? names[+input.value - 1] + ' (' + input.value + ')' : input.value + (input.dataset.unit || '');
+      };
       show();
       input.addEventListener('input', () => {
         (settings as unknown as Record<string, number>)[key] = +input.value;

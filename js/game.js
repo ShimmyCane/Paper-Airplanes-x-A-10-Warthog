@@ -5556,9 +5556,12 @@ var PA;
     function paintBackground(ctx, g, c) {
         // The background is painted per device pixel: WD × HD of them, each a ray through the
         // camera. F is the focal length in device pixels.
-        // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
-        simpleLook = g.settings.abstract === 1;
-        const PR = simpleLook ? 0.5 : g.settings.detail === 0 ? 1 : PA.RES; // Simple paints a quarter of the pixels of High
+        // Graphics level (1 bare minimum … 5 high-end) sets the paint scale PR: 0.5, 1 or RES (2), scaled up on the way out.
+        // Level 1 is also flat: coarse ground and no cloud shadows.
+        const level = Math.min(5, Math.max(1, Math.round(g.settings.graphics || 3)));
+        simpleLook = level === 1;
+        const PR = level <= 2 ? 0.5 : level === 3 ? 1 : PA.RES;
+        const hillPasses = level === 5 ? 2 : 1; // the second hill check is the finest step; levels 1-4 skip it
         const WD = PA.W * PR, HD = PA.H * PR, F = FOCAL * PR;
         if (!bg || bg.width !== WD || bg.height !== HD) {
             bgCv = document.createElement('canvas');
@@ -5587,7 +5590,7 @@ var PA;
                     // The ray meets the land where the land is, not at sea level: two steps onto the hill.
                     let tt = -camY / dy;
                     // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
-                    const passes = tt * len > HAZE_END ? 0 : PR < PA.RES ? 1 : 2;
+                    const passes = tt * len > HAZE_END ? 0 : hillPasses;
                     for (let k = 0; k < passes; k++) {
                         readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS || simpleLook);
                         tt = Math.max(1, (fHill - camY) / dy);
@@ -6957,7 +6960,7 @@ var PA;
     const DEFAULTS = {
         mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, abstract: 0, autoReload: 1,
+        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, graphics: 3, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
         ringSize: 1, ringHeight: 1,
     };
@@ -7719,8 +7722,12 @@ var PA;
             const key = input.dataset.key;
             const label = document.getElementById(input.id + 'Value');
             input.value = String(settings[key]);
-            const show = () => { if (label)
-                label.textContent = input.value + (input.dataset.unit || ''); };
+            const names = input.dataset.labels ? input.dataset.labels.split('|') : null;
+            const show = () => {
+                if (!label)
+                    return;
+                label.textContent = names ? names[+input.value - 1] + ' (' + input.value + ')' : input.value + (input.dataset.unit || '');
+            };
             show();
             input.addEventListener('input', () => {
                 settings[key] = +input.value;
