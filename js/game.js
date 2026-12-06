@@ -4777,30 +4777,39 @@ var PA;
         return [PA.W / 2 + (FOCAL * xc) / zc, PA.H / 2 - (FOCAL * yc) / zc, zc];
     }
     // ---- 1. Sky and ground, pixel by pixel ----------------------------------------------
-    // The slow-changing fields (wild land, region, a little variation) are kept on an 8 m grid
-    // around the camera, so each pixel reads four stored corners instead of working them out.
-    const GRID = 8, GN = 512, GMASK = 511;
-    const gTagX = new Int32Array(GN * GN).fill(0x7fffffff);
-    const gTagZ = new Int32Array(GN * GN);
-    const gWild = new Float32Array(GN * GN);
-    const gRegion = new Float32Array(GN * GN);
-    const gVar = new Float32Array(GN * GN);
-    // The land's height and its slope (metres of rise per metre east and north), on the same grid.
-    const gHill = new Float32Array(GN * GN);
-    const gSlopeX = new Float32Array(GN * GN);
-    const gSlopeZ = new Float32Array(GN * GN);
-    function gridCell(ix, iz) {
-        const k = (ix & GMASK) + ((iz & GMASK) << 9);
-        if (gTagX[k] !== ix || gTagZ[k] !== iz) {
-            gTagX[k] = ix;
-            gTagZ[k] = iz;
-            const X = ix * GRID, Z = iz * GRID;
-            gWild[k] = PA.wildValue(X, Z);
-            gRegion[k] = PA.regionValue(X, Z);
-            gVar[k] = PA.hash2(ix, iz);
-            gHill[k] = PA.groundAt(X, Z);
-            gSlopeX[k] = (PA.groundAt(X + 4, Z) - PA.groundAt(X - 4, Z)) / 8;
-            gSlopeZ[k] = (PA.groundAt(X, Z + 4) - PA.groundAt(X, Z - 4)) / 8;
+    // The slow-changing fields (wild land, region, a little variation, the land's height and slope)
+    // are kept on grids, so each pixel reads four stored corners instead of working them out.
+    // The near grid (8 m cells, 4 km across) serves the ground close to the plane. The far grid
+    // (32 m cells, 16 km across) serves the ground beyond FAR_FIELDS: the near grid cannot hold the
+    // whole horizon, so far pixels evicted each other and regenerated their cells every frame.
+    const FAR_FIELDS = 2000; // metres
+    const HAZE_END = 6000; // metres: beyond this the haze (FOG) makes the ground the horizon colour
+    // Each cell keeps its fields side by side in one array of 8 numbers: the wild land, the region,
+    // a little variation, the height, the slope east and north, and the cell tags. Side by side,
+    // four corners read four lines of memory instead of twenty-four.
+    const CELL = 8, F_WILD = 0, F_REGION = 1, F_VAR = 2, F_HILL = 3, F_SX = 4, F_SZ = 5, F_TX = 6, F_TZ = 7;
+    function makeGrid(cell, n) {
+        const data = new Float32Array(n * n * CELL);
+        for (let k = 0; k < n * n; k++) {
+            data[k * CELL + F_TX] = 2e9;
+        } // no cell stored yet
+        return { cell, mask: n - 1, shift: Math.round(Math.log2(n)), data };
+    }
+    const NEAR = makeGrid(8, 512), FAR = makeGrid(32, 512);
+    // The slot for cell (ix, iz), generated if it is not stored yet. Returns the offset of its fields.
+    function gridCell(G, ix, iz) {
+        const k = ((ix & G.mask) + ((iz & G.mask) << G.shift)) * CELL;
+        const d = G.data;
+        if (d[k + F_TX] !== ix || d[k + F_TZ] !== iz) {
+            d[k + F_TX] = ix;
+            d[k + F_TZ] = iz;
+            const X = ix * G.cell, Z = iz * G.cell;
+            d[k + F_WILD] = PA.wildValue(X, Z);
+            d[k + F_REGION] = PA.regionValue(X, Z);
+            d[k + F_VAR] = PA.hash2(ix, iz);
+            d[k + F_HILL] = PA.groundAt(X, Z);
+            d[k + F_SX] = (PA.groundAt(X + 4, Z) - PA.groundAt(X - 4, Z)) / 8;
+            d[k + F_SZ] = (PA.groundAt(X, Z + 4) - PA.groundAt(X, Z - 4)) / 8;
         }
         return k;
     }
@@ -4834,23 +4843,23 @@ var PA;
     function pack(r, g, b) {
         return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
     }
-    // The fields at one point, smoothly between the stored grid corners.
+    // The fields at one point, smoothly between the stored grid corners. far picks the coarse grid.
     let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
-    function readFields(X, Z) {
-        const gx = X / GRID, gz = Z / GRID;
+    function readFields(X, Z, far = false) {
+        const G = far ? FAR : NEAR;
+        const d = G.data;
+        const gx = X / G.cell, gz = Z / G.cell;
         const ix = Math.floor(gx), iz = Math.floor(gz);
         const tx = gx - ix, tz = gz - iz;
-        const a = gridCell(ix, iz);
-        const b = gTagX[(a & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(a & ~GMASK) | ((ix + 1) & GMASK)] === iz ? (a & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz);
-        const c = gridCell(ix, iz + 1);
-        const d = gTagX[(c & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(c & ~GMASK) | ((ix + 1) & GMASK)] === iz + 1 ? (c & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz + 1);
+        const a = gridCell(G, ix, iz), b = gridCell(G, ix + 1, iz);
+        const c = gridCell(G, ix, iz + 1), e = gridCell(G, ix + 1, iz + 1);
         const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
-        fWild = gWild[a] * w00 + gWild[b] * w10 + gWild[c] * w01 + gWild[d] * w11;
-        fRegion = gRegion[a] * w00 + gRegion[b] * w10 + gRegion[c] * w01 + gRegion[d] * w11;
-        fVar = gVar[a] * w00 + gVar[b] * w10 + gVar[c] * w01 + gVar[d] * w11;
-        fHill = gHill[a] * w00 + gHill[b] * w10 + gHill[c] * w01 + gHill[d] * w11;
-        fSlopeX = gSlopeX[a] * w00 + gSlopeX[b] * w10 + gSlopeX[c] * w01 + gSlopeX[d] * w11;
-        fSlopeZ = gSlopeZ[a] * w00 + gSlopeZ[b] * w10 + gSlopeZ[c] * w01 + gSlopeZ[d] * w11;
+        fWild = d[a + F_WILD] * w00 + d[b + F_WILD] * w10 + d[c + F_WILD] * w01 + d[e + F_WILD] * w11;
+        fRegion = d[a + F_REGION] * w00 + d[b + F_REGION] * w10 + d[c + F_REGION] * w01 + d[e + F_REGION] * w11;
+        fVar = d[a + F_VAR] * w00 + d[b + F_VAR] * w10 + d[c + F_VAR] * w01 + d[e + F_VAR] * w11;
+        fHill = d[a + F_HILL] * w00 + d[b + F_HILL] * w10 + d[c + F_HILL] * w01 + d[e + F_HILL] * w11;
+        fSlopeX = d[a + F_SX] * w00 + d[b + F_SX] * w10 + d[c + F_SX] * w01 + d[e + F_SX] * w11;
+        fSlopeZ = d[a + F_SZ] * w00 + d[b + F_SZ] * w10 + d[c + F_SZ] * w01 + d[e + F_SZ] * w11;
     }
     function mod(a, n) {
         return a - Math.floor(a / n) * n;
@@ -4943,7 +4952,7 @@ var PA;
         const fog = fogAt(dist);
         if (fog > 0.985)
             return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
-        readFields(X, Z);
+        readFields(X, Z, dist > FAR_FIELDS);
         const near = Math.max(0, 1 - dist / DETAIL_NEAR);
         let r = 0, g = 0, b = 0;
         let water = false;
@@ -5412,8 +5421,10 @@ var PA;
                     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
                     // The ray meets the land where the land is, not at sea level: two steps onto the hill.
                     let tt = -camY / dy;
-                    for (let k = 0; k < (PR === 1 ? 1 : 2); k++) {
-                        readFields(c.px + tt * dx, c.pz + tt * dz);
+                    // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
+                    const passes = tt * len > HAZE_END ? 0 : PR === 1 ? 1 : 2;
+                    for (let k = 0; k < passes; k++) {
+                        readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS);
                         tt = Math.max(1, (fHill - camY) / dy);
                     }
                     const dist = tt * len;
