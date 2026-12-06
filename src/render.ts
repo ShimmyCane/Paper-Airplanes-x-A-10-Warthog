@@ -508,6 +508,8 @@ namespace PA {
 
   let bg: ImageData | null = null;
   let bg32 = new Uint32Array(0);
+  let bgCv: HTMLCanvasElement | null = null;          // the background at its paint scale
+  let bgCtx: CanvasRenderingContext2D | null = null;
   let halfGround = false;     // set when a device is too slow: the ground is painted every other column
 
   // The horizon: for each bearing, the highest land (as an angle above the eye) and where it is.
@@ -534,15 +536,20 @@ namespace PA {
   function paintBackground(ctx: CanvasRenderingContext2D, g: Game, c: Cam): void {
     // The background is painted per device pixel: WD × HD of them, each a ray through the
     // camera. F is the focal length in device pixels.
-    const WD = W * RES, HD = H * RES, F = FOCAL * RES;
+    // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
+    const PR = g.settings.detail === 0 ? 1 : RES;
+    const WD = W * PR, HD = H * PR, F = FOCAL * PR;
     if (!bg || bg.width !== WD || bg.height !== HD) {
-      bg = ctx.createImageData(WD, HD);
+      bgCv = document.createElement('canvas');
+      bgCv.width = WD; bgCv.height = HD;
+      bgCtx = bgCv.getContext('2d')!;
+      bg = bgCtx.createImageData(WD, HD);
       bg32 = new Uint32Array(bg.data.buffer);
     }
     const t = g.time;
     const camY = Math.max(1, c.py);
     const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
-    const sunX = sunScreen ? sunScreen[0] * RES : 0, sunY = sunScreen ? sunScreen[1] * RES : 0;
+    const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
     updateHorizon(c, t);
     for (let y = 0; y < HD; y++) {
       const by = (HD / 2 - (y + 0.5)) / F;
@@ -557,7 +564,7 @@ namespace PA {
           const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
           // The ray meets the land where the land is, not at sea level: two steps onto the hill.
           let tt = -camY / dy;
-          for (let k = 0; k < 2; k++) {
+          for (let k = 0; k < (PR === 1 ? 1 : 2); k++) {
             readFields(c.px + tt * dx, c.pz + tt * dz);
             tt = Math.max(1, (fHill - camY) / dy);
           }
@@ -568,7 +575,7 @@ namespace PA {
           if (c.py > CLOUD_LAYERS[0].base) col = skyClouds(c.px, c.py, c.pz, dx / len, dy / len, dz / len, col, dist);
         } else {
           // The open sky is smooth: work out one pixel in four, except near the horizon and the sun.
-          const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * RES && Math.abs(y - sunY) < 70 * RES;
+          const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PR && Math.abs(y - sunY) < 70 * PR;
           if (dy > 0.1 && !nearSun && ((x & 1) === 1 || (y & 1) === 1)) {
             bg32[row + x] = (x & 1) === 1 ? prev : bg32[row - WD + x];
             prev = bg32[row + x];
@@ -591,7 +598,17 @@ namespace PA {
         prev = col;
       }
     }
-    ctx.putImageData(bg, 0, 0);
+    if (PR === RES) {
+      ctx.putImageData(bg, 0, 0);
+    } else {
+      // Fast: the small picture is stretched to the full canvas with no smoothing, like the pixel art.
+      bgCtx!.putImageData(bg, 0, 0);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bgCv!, 0, 0, W * RES, H * RES);
+      ctx.restore();
+    }
   }
 
   // ---- Soft textures, made once -------------------------------------------------------

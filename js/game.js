@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.35 (2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
+    PA.VERSION = '0.36 (2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -5349,6 +5349,8 @@ var PA;
     }
     let bg = null;
     let bg32 = new Uint32Array(0);
+    let bgCv = null; // the background at its paint scale
+    let bgCtx = null;
     let halfGround = false; // set when a device is too slow: the ground is painted every other column
     // The horizon: for each bearing, the highest land (as an angle above the eye) and where it is.
     // Sky rays that pass under it are land, so a range beyond the ground rays still shows.
@@ -5381,15 +5383,21 @@ var PA;
     function paintBackground(ctx, g, c) {
         // The background is painted per device pixel: WD × HD of them, each a ray through the
         // camera. F is the focal length in device pixels.
-        const WD = PA.W * PA.RES, HD = PA.H * PA.RES, F = FOCAL * PA.RES;
+        // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
+        const PR = g.settings.detail === 0 ? 1 : PA.RES;
+        const WD = PA.W * PR, HD = PA.H * PR, F = FOCAL * PR;
         if (!bg || bg.width !== WD || bg.height !== HD) {
-            bg = ctx.createImageData(WD, HD);
+            bgCv = document.createElement('canvas');
+            bgCv.width = WD;
+            bgCv.height = HD;
+            bgCtx = bgCv.getContext('2d');
+            bg = bgCtx.createImageData(WD, HD);
             bg32 = new Uint32Array(bg.data.buffer);
         }
         const t = g.time;
         const camY = Math.max(1, c.py);
         const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
-        const sunX = sunScreen ? sunScreen[0] * PA.RES : 0, sunY = sunScreen ? sunScreen[1] * PA.RES : 0;
+        const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
         updateHorizon(c, t);
         for (let y = 0; y < HD; y++) {
             const by = (HD / 2 - (y + 0.5)) / F;
@@ -5404,7 +5412,7 @@ var PA;
                     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
                     // The ray meets the land where the land is, not at sea level: two steps onto the hill.
                     let tt = -camY / dy;
-                    for (let k = 0; k < 2; k++) {
+                    for (let k = 0; k < (PR === 1 ? 1 : 2); k++) {
                         readFields(c.px + tt * dx, c.pz + tt * dz);
                         tt = Math.max(1, (fHill - camY) / dy);
                     }
@@ -5420,7 +5428,7 @@ var PA;
                 }
                 else {
                     // The open sky is smooth: work out one pixel in four, except near the horizon and the sun.
-                    const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PA.RES && Math.abs(y - sunY) < 70 * PA.RES;
+                    const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PR && Math.abs(y - sunY) < 70 * PR;
                     if (dy > 0.1 && !nearSun && ((x & 1) === 1 || (y & 1) === 1)) {
                         bg32[row + x] = (x & 1) === 1 ? prev : bg32[row - WD + x];
                         prev = bg32[row + x];
@@ -5444,7 +5452,18 @@ var PA;
                 prev = col;
             }
         }
-        ctx.putImageData(bg, 0, 0);
+        if (PR === PA.RES) {
+            ctx.putImageData(bg, 0, 0);
+        }
+        else {
+            // Fast: the small picture is stretched to the full canvas with no smoothing, like the pixel art.
+            bgCtx.putImageData(bg, 0, 0);
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(bgCv, 0, 0, PA.W * PA.RES, PA.H * PA.RES);
+            ctx.restore();
+        }
     }
     // ---- Soft textures, made once -------------------------------------------------------
     function softDisc(size, stops) {
@@ -6762,7 +6781,7 @@ var PA;
     const DEFAULTS = {
         mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, autoReload: 1,
+        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
         ringSize: 1, ringHeight: 1,
     };
