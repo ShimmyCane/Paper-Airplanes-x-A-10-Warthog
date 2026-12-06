@@ -4946,6 +4946,7 @@ var PA;
     // (32 m cells, 16 km across) serves the ground beyond FAR_FIELDS: the near grid cannot hold the
     // whole horizon, so far pixels evicted each other and regenerated their cells every frame.
     const FAR_FIELDS = 2000; // metres
+    let simpleLook = false; // the Simple look (a setting): coarse ground, no cloud shadows
     const HAZE_END = 6000; // metres: beyond this the haze (FOG) makes the ground the horizon colour
     // Each cell keeps its fields side by side in one array of 8 numbers: the wild land, the region,
     // a little variation, the height, the slope east and north, and the cell tags. Side by side,
@@ -5115,7 +5116,7 @@ var PA;
         const fog = fogAt(dist);
         if (fog > 0.985)
             return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
-        readFields(X, Z, dist > FAR_FIELDS);
+        readFields(X, Z, dist > FAR_FIELDS || simpleLook);
         const near = Math.max(0, 1 - dist / DETAIL_NEAR);
         let r = 0, g = 0, b = 0;
         let water = false;
@@ -5429,7 +5430,7 @@ var PA;
         }
         // Light: the sun's colour times how much of it reaches the ground (less under cloud), plus the
         // sky's own light. At night the ground goes dark; at dusk it takes the sky's warmth.
-        const shade = L.direct > 0 && dist < 2600 ? cloudShadowAt(X, Z) : 0;
+        const shade = L.direct > 0 && dist < 2600 && !simpleLook ? cloudShadowAt(X, Z) : 0;
         // Slopes catch more or less of the sun than flat ground does (the normal against the sun).
         const sy = L.sun[1] > 0.02 ? L.sun[1] : 0.02;
         const slopeLen = Math.sqrt(1 + fSlopeX * fSlopeX + fSlopeZ * fSlopeZ);
@@ -5556,7 +5557,8 @@ var PA;
         // The background is painted per device pixel: WD × HD of them, each a ray through the
         // camera. F is the focal length in device pixels.
         // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
-        const PR = g.settings.detail === 0 ? 1 : PA.RES;
+        simpleLook = g.settings.abstract === 1;
+        const PR = simpleLook ? 0.5 : g.settings.detail === 0 ? 1 : PA.RES; // Simple paints a quarter of the pixels of High
         const WD = PA.W * PR, HD = PA.H * PR, F = FOCAL * PR;
         if (!bg || bg.width !== WD || bg.height !== HD) {
             bgCv = document.createElement('canvas');
@@ -5585,9 +5587,9 @@ var PA;
                     // The ray meets the land where the land is, not at sea level: two steps onto the hill.
                     let tt = -camY / dy;
                     // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
-                    const passes = tt * len > HAZE_END ? 0 : PR === 1 ? 1 : 2;
+                    const passes = tt * len > HAZE_END ? 0 : PR < PA.RES ? 1 : 2;
                     for (let k = 0; k < passes; k++) {
-                        readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS);
+                        readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS || simpleLook);
                         tt = Math.max(1, (fHill - camY) / dy);
                     }
                     const dist = tt * len;
@@ -6955,7 +6957,7 @@ var PA;
     const DEFAULTS = {
         mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, autoReload: 1,
+        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, abstract: 0, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
         ringSize: 1, ringHeight: 1,
     };
@@ -7301,6 +7303,9 @@ var PA;
     }
     // ---- Drag relative to the centre of the screen ------------------------
     const IGNORE = '.actions, .stick, .throttle, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
+    function stickCurve(v) {
+        return Math.sign(v) * Math.pow(Math.abs(v), 1.6);
+    }
     function dz(v) {
         if (Math.abs(v) < DEAD)
             return 0;
@@ -7351,7 +7356,8 @@ var PA;
                 dy /= len;
             }
             knob.style.transform = `translate(${dx * radius * 0.6}px, ${dy * radius * 0.6}px)`;
-            stickAxes = { yaw: dz(dx), pitch: dz(-dy) };
+            // The joystick has a curve: small moves are gentle, a full push is still full.
+            stickAxes = { yaw: stickCurve(dz(dx)), pitch: stickCurve(dz(-dy)) };
         };
         stick.addEventListener('pointerdown', e => {
             sound.unlock();

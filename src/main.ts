@@ -5,7 +5,7 @@ namespace PA {
   const DEFAULTS: Settings = {
     mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
     volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-    forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, autoReload: 1,
+    forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, abstract: 0, autoReload: 1,
     enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
     ringSize: 1, ringHeight: 1,
   };
@@ -333,6 +333,10 @@ namespace PA {
 
   const IGNORE = '.actions, .stick, .throttle, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
 
+  function stickCurve(v: number): number {
+    return Math.sign(v) * Math.pow(Math.abs(v), 1.6);
+  }
+
   function dz(v: number): number {
     if (Math.abs(v) < DEAD) return 0;
     return Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD);
@@ -380,7 +384,8 @@ namespace PA {
       const len = Math.hypot(dx, dy);
       if (len > 1) { dx /= len; dy /= len; }
       knob.style.transform = `translate(${dx * radius * 0.6}px, ${dy * radius * 0.6}px)`;
-      stickAxes = { yaw: dz(dx), pitch: dz(-dy) };
+      // The joystick has a curve: small moves are gentle, a full push is still full.
+      stickAxes = { yaw: stickCurve(dz(dx)), pitch: stickCurve(dz(-dy)) };
     };
     stick.addEventListener('pointerdown', e => {
       sound.unlock();
