@@ -114,17 +114,45 @@ namespace PA {
     yaw: number;                                  // the camera's heading
   }
 
+  // The chase camera lags the plane. Its heading, pitch and bank ease toward the plane's over a
+  // fraction of a second, so a quick turn or a climb is seen a moment late. Its pitch follows only
+  // part of the nose (PITCH_FOLLOW), so the camera stays biased toward the horizon: pointing straight
+  // up, it turns up slowly and only part of the way; straight down, it sinks slowly.
+  const CHASE_LAG = { yaw: 0.5, pitch: 0.9, bank: 0.35 };   // seconds to close most of the gap
+  const PITCH_FOLLOW = 0.55;                                 // the share of the nose's pitch the camera takes
+  const chase = { t: NaN, yaw: 0, pitch: 0, bank: 0 };
+  function updateChase(g: Game): void {
+    const p = g.plane;
+    const dt = g.time - chase.t;
+    chase.t = g.time;
+    if (!(dt > 0 && dt < 0.5)) {                     // first frame, a new flight, or a jump: snap to the plane
+      chase.yaw = p.yaw; chase.pitch = PITCH_FOLLOW * p.pitch; chase.bank = p.bank;
+      return;
+    }
+    const ease = (tau: number) => 1 - Math.exp(-dt / tau);
+    const dyaw = Math.atan2(Math.sin(p.yaw - chase.yaw), Math.cos(p.yaw - chase.yaw));
+    chase.yaw += dyaw * ease(CHASE_LAG.yaw);
+    chase.pitch += (PITCH_FOLLOW * p.pitch - chase.pitch) * ease(CHASE_LAG.pitch);
+    chase.bank += (p.bank - chase.bank) * ease(CHASE_LAG.bank);
+  }
+
   function makeCam(g: Game): Cam {
     const p = g.plane;
     const drone = g.settings.mode === 'drone';
     const fpv = drone && g.settings.view === 'cockpit';
+    // The jet and the paper plane's chase camera lag the plane; drones and the other views do not.
+    const lagged = !drone && g.settings.view === 'chase';
+    if (lagged) updateChase(g);
+    const yawC = lagged ? chase.yaw : p.yaw;
+    const bankC = lagged ? chase.bank : p.bank;
+    const pitchC = lagged ? chase.pitch : 0;
     const v0 = (drone ? DRONE_VIEWS : VIEWS)[g.settings.view];
     // The FPV camera: camera and military drones hold it level on a gimbal; on the hobby and
     // racing quads it is bolted to the frame (the racer's tilted up), so it tips and rolls with it.
     const kind = drone ? (p as Drone).kind : 'camera';
     const gimbal = kind === 'camera' || kind === 'military';
-    const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : v0;
-    const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+    const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : { back: v0.back, up: v0.up, tilt: v0.tilt - pitchC };
+    const sinY = Math.sin(yawC), cosY = Math.cos(yawC);
     const hx = sinY, hz = cosY;             // horizontal forward
     const rhx = cosY, rhz = -sinY;          // horizontal right
     const px = p.X - hx * v.back;
@@ -132,14 +160,14 @@ namespace PA {
     const pz = p.Z - hz * v.back;
     // Look down by the view's tilt, then roll with part of the bank (a right bank rolls the
     // camera right, so the land tips the other way). The top view stays level.
-    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * p.bank;
+    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * bankC;
     const ct = Math.cos(v.tilt), st = Math.sin(v.tilt);
     const fx = hx * ct, fy = -st, fz = hz * ct;
     const u0x = hx * st, u0y = ct, u0z = hz * st;
     const cb = Math.cos(roll), sb = Math.sin(roll);
     const rx = rhx * cb + u0x * sb, ry = u0y * sb, rz = rhz * cb + u0z * sb;
     const ux = u0x * cb - rhx * sb, uy = u0y * cb, uz = u0z * cb - rhz * sb;
-    return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: p.yaw };
+    return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: yawC };
   }
 
   // World point → screen point and depth, or null if it is behind the camera.

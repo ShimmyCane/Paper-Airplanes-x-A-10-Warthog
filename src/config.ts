@@ -1,6 +1,6 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 namespace PA {
-  export const VERSION = '0.36 (2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
+  export const VERSION = '0.37 (2026-12-06: a 3D flight model with fluid pitch and roll, a vertical climb at boost, a realistic cruise (130 m/s at 300 m), a chase camera that lags the nose, ships and the hangar drawn larger; 2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
 
   // Internal resolution. The canvas is small on purpose: every pixel is a
   // "pixel-art pixel", and the page scales it up with no smoothing.

@@ -494,6 +494,15 @@ namespace PA {
     return v;
   }
 
+  // Real-world scale. The plane (18 m) and a tank (10 m) are true to size, and so are the houses.
+  // The big things are drawn larger: each voxel of a ship is bigger, so it keeps its voxel count.
+  // The game's hit radii (world.ts) grow by the same factors. A true 150 m destroyer would need
+  // a much finer model; for now it is 2.5 times the old size.
+  const SCALE_SHIP = 2.5, SCALE_HANGAR = 1.6;
+  function enlarged(build: Build, k: number): Build {
+    return () => { const v = build(); v.size *= k; return v; };
+  }
+
   // Every model by name. City towers and trees have several versions.
   export const MODEL_BUILDERS: { [name: string]: Build } = {
     plane: a10,
@@ -529,18 +538,18 @@ namespace PA {
     city1: () => tower(8, 0xd6e1ea),
     city2: () => tower(10, 0xf0d6c6),
     barracks,
-    hangar,
-    ship,
-    carrier,
-    battleship,
-    destroyer,
-    sam_ship: samShip,
+    hangar: enlarged(hangar, SCALE_HANGAR),
+    ship: enlarged(ship, SCALE_SHIP),
+    carrier: enlarged(carrier, SCALE_SHIP),
+    battleship: enlarged(battleship, SCALE_SHIP),
+    destroyer: enlarged(destroyer, SCALE_SHIP),
+    sam_ship: enlarged(samShip, SCALE_SHIP),
     bunker,
     transformer,
     searchlight,
     riverboat: fastBoat,
     fastboat: fastBoat,
-    merchant,
+    merchant: enlarged(merchant, SCALE_SHIP),
     flag: flagpole,
     rail: wagon,
     tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),

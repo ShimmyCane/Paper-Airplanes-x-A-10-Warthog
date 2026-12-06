@@ -169,7 +169,8 @@ namespace PA {
   const AMMO_RECHARGE = 4;               // rounds per second, always coming back
   const RESUPPLY_COOL = 45;              // seconds between reloads from ⚙️
   const SHOT_SPEED = 260;
-  const CRUISE_THROTTLE = 0.6;    // the default lever: about 130 knots level (it was 36%, which capped flight near 100)
+  const CRUISE_THROTTLE = 0.4;    // the default lever: about 250 knots level, at the cruise altitude below
+  const CRUISE_ALT = 300;         // metres above the ground (about 1000 feet), the jet starts and resumes here
   const BULLET_LIFE = 1.6;
   const SHELL_LIFE = 4;
   const BLINK_SECONDS = 1.2;
@@ -314,9 +315,9 @@ namespace PA {
         this.plane.start(0, 0, 90, 40, 0.08, 0, 0);
       } else if (this.missionSpec.start === 'return') {
         // Already flying home, a little way north of the field.
-        this.plane.start(0, 900, groundAt(0, 900) + 70, 60, 0, 0, CRUISE_THROTTLE);
+        this.plane.start(0, 900, groundAt(0, 900) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
       } else {
-        this.plane.start(0, 0, groundAt(0, 0) + 10, 50, 0.05, 0, CRUISE_THROTTLE);
+        this.plane.start(0, 0, groundAt(0, 0) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
       }
       this.phase = 'flying';
       if (this.missionSpec.goal === 'race') this.startJetRace();
@@ -737,7 +738,7 @@ namespace PA {
       this.phase = 'flying';
       this.hull = 100;
       this.blink = 0;
-      this.plane.start(0, 0, groundAt(0, 0) + 80, 90, 0, 0, CRUISE_THROTTLE);
+      this.plane.start(0, 0, groundAt(0, 0) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
     }
 
     // Finishing a mission (or the End mission button): the next one starts, fully restocked.

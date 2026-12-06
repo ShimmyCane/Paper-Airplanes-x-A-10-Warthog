@@ -11,7 +11,7 @@ namespace PA {
     readonly data: Uint32Array;
 
     // w, l, h: size in voxels. size: metres per voxel.
-    constructor(public readonly w: number, public readonly l: number, public readonly h: number, public readonly size: number) {
+    constructor(public readonly w: number, public readonly l: number, public readonly h: number, public size: number) {
       this.data = new Uint32Array(w * l * h);
     }
 
