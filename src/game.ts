@@ -23,6 +23,7 @@ namespace PA {
     flightHelp: number;   // 1 = the flight helper: stall guard and automatic speed
     safeFlight: number;   // 1 = a floor above the ground: the plane levels out and pulls up
     invincible: number;   // 1 = hits do no harm (the damage still shows)
+    abstract: number;     // 1 = Simple look: flat ground from the coarse grid, no cloud shadows, quarter-resolution paint
     detail: number;       // 1 = High: ground and sky painted per device pixel; 0 = Fast: half as fine, about four times fewer pixels
     autoReload: number;   // 1 = missiles come back over time
     enemyWave: number;    // enemy fighter density: 0 none, 1 half, 2 full (0-6 on the slider)

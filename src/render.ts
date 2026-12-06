@@ -188,6 +188,7 @@ namespace PA {
   // (32 m cells, 16 km across) serves the ground beyond FAR_FIELDS: the near grid cannot hold the
   // whole horizon, so far pixels evicted each other and regenerated their cells every frame.
   const FAR_FIELDS = 2000;     // metres
+  let simpleLook = false;      // the Simple look (a setting): coarse ground, no cloud shadows
   const HAZE_END = 6000;       // metres: beyond this the haze (FOG) makes the ground the horizon colour
   // Each cell keeps its fields side by side in one array of 8 numbers: the wild land, the region,
   // a little variation, the height, the slope east and north, and the cell tags. Side by side,
@@ -342,7 +343,7 @@ namespace PA {
   function groundColor(X: number, Z: number, dist: number, dx: number, dy: number, dz: number, t: number): number {
     const fog = fogAt(dist);
     if (fog > 0.985) return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
-    readFields(X, Z, dist > FAR_FIELDS);
+    readFields(X, Z, dist > FAR_FIELDS || simpleLook);
     const near = Math.max(0, 1 - dist / DETAIL_NEAR);
     let r = 0, g = 0, b = 0;
     let water = false;
@@ -478,7 +479,7 @@ namespace PA {
 
     // Light: the sun's colour times how much of it reaches the ground (less under cloud), plus the
     // sky's own light. At night the ground goes dark; at dusk it takes the sky's warmth.
-    const shade = L.direct > 0 && dist < 2600 ? cloudShadowAt(X, Z) : 0;
+    const shade = L.direct > 0 && dist < 2600 && !simpleLook ? cloudShadowAt(X, Z) : 0;
     // Slopes catch more or less of the sun than flat ground does (the normal against the sun).
     const sy = L.sun[1] > 0.02 ? L.sun[1] : 0.02;
     const slopeLen = Math.sqrt(1 + fSlopeX * fSlopeX + fSlopeZ * fSlopeZ);
@@ -572,7 +573,8 @@ namespace PA {
     // The background is painted per device pixel: WD × HD of them, each a ray through the
     // camera. F is the focal length in device pixels.
     // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
-    const PR = g.settings.detail === 0 ? 1 : RES;
+    simpleLook = g.settings.abstract === 1;
+    const PR = simpleLook ? 0.5 : g.settings.detail === 0 ? 1 : RES;   // Simple paints a quarter of the pixels of High
     const WD = W * PR, HD = H * PR, F = FOCAL * PR;
     if (!bg || bg.width !== WD || bg.height !== HD) {
       bgCv = document.createElement('canvas');
@@ -600,9 +602,9 @@ namespace PA {
           // The ray meets the land where the land is, not at sea level: two steps onto the hill.
           let tt = -camY / dy;
           // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
-          const passes = tt * len > HAZE_END ? 0 : PR === 1 ? 1 : 2;
+          const passes = tt * len > HAZE_END ? 0 : PR < RES ? 1 : 2;
           for (let k = 0; k < passes; k++) {
-            readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS);
+            readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS || simpleLook);
             tt = Math.max(1, (fHill - camY) / dy);
           }
           const dist = tt * len;
