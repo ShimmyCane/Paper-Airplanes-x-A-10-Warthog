@@ -494,6 +494,19 @@ namespace PA {
     return v;
   }
 
+  // Real-world scale. The plane (18 m) and a tank (10 m) are true to size, and so are the houses.
+  // The big things are drawn larger: each voxel of a ship is bigger, so it keeps its voxel count.
+  // The game's hit radii (world.ts) grow by the same factors. A true 150 m destroyer would need
+  // a much finer model; for now it is 2.5 times the old size.
+  const SCALE_HANGAR = 2.2;   // a large aircraft hangar, about 45 m across
+  function enlarged(build: Build, k: number): Build {
+    return () => { const v = build(); v.size *= k; return v; };
+  }
+  // A model fitted to real metres: its voxels resampled to the width, length and height asked for.
+  function fitM(build: Build, widthM: number, lengthM: number, heightM: number, sizeM: number): Build {
+    return () => resampleVoxels(build(), Math.round(widthM / sizeM), Math.round(lengthM / sizeM), Math.round(heightM / sizeM), sizeM);
+  }
+
   // Every model by name. City towers and trees have several versions.
   export const MODEL_BUILDERS: { [name: string]: Build } = {
     plane: a10,
@@ -505,22 +518,22 @@ namespace PA {
     rival1: () => quad(20, 0.05, 0xf26b5b, 0x2f343c, 0xffd7cf, 0xc04434),
     rival2: () => quad(20, 0.05, 0x4f8fe0, 0x2f343c, 0xd3e5ff, 0x2e5d9e),
     rival3: () => quad(20, 0.05, 0xf4c84a, 0x2f343c, 0xfff1c2, 0xc9971f),
-    fighter: () => fighter(0xc4515a, 0x8e3640, 0x2f3b4a),
-    ally: () => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a),
-    jet: () => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652),
-    tank_mbt: tankMbt,
-    turret_mbt: turretMbt,
-    tank_light: tankLight,
+    fighter: enlarged(() => fighter(0xc4515a, 0x8e3640, 0x2f3b4a), 1.15),   // about 15 m long, like a jet fighter
+    ally: enlarged(() => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a), 1.15),
+    jet: enlarged(() => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652), 1.15),
+    tank_mbt: fitM(tankMbt, 3.7, 9.8, 2.4, 0.41),          // a main battle tank: 9.8 m long, 3.7 m wide
+    turret_mbt: fitM(turretMbt, 3.4, 7.2, 1.2, 0.41),
+    tank_light: fitM(tankLight, 3.2, 6.8, 2.0, 0.4),
     turret_light: turretLight,
     samdish: samDish,
     windmill,
     wreck,
     flagpole,
-    apc,
-    truck: () => truck(0xe07b53, 0xc9b07e),
-    fuel: fuelTruck,
-    sam,
-    flak,
+    apc: fitM(apc, 2.9, 7.6, 2.3, 0.42),
+    truck: fitM(() => truck(0xe07b53, 0xc9b07e), 2.4, 8.0, 2.8, 0.4),
+    fuel: fitM(fuelTruck, 2.5, 9.0, 3.2, 0.4),
+    sam: fitM(sam, 3.2, 9.0, 3.5, 0.45),
+    flak: fitM(flak, 3.2, 6.8, 2.6, 0.45),
     farm: () => house(0xf4e7cc, 0xd65a4a),
     house1: () => house(0xe8eef2, 0x5b8fbf),
     house2: () => house(0xf6dcc4, 0x7aa86a),
@@ -528,19 +541,20 @@ namespace PA {
     city: () => tower(6, 0xe9e4da),
     city1: () => tower(8, 0xd6e1ea),
     city2: () => tower(10, 0xf0d6c6),
-    barracks,
-    hangar,
-    ship,
-    carrier,
-    battleship,
-    destroyer,
-    sam_ship: samShip,
+    barracks: fitM(barracks, 12, 30, 6, 0.6),
+    hangar: enlarged(hangar, SCALE_HANGAR),
+    // The ships are fitted to real metres on a 2.5 m grid (finer than the enlarged voxels they grew from).
+    ship: fitM(ship, 17, 110, 20, 2.5),              // a coastal cargo ship
+    carrier: fitM(carrier, 76, 330, 60, 2.5),        // an aircraft carrier
+    battleship: fitM(battleship, 33, 260, 40, 2.5),  // a battleship
+    destroyer: fitM(destroyer, 20, 150, 22, 2.5),    // a destroyer
+    sam_ship: fitM(samShip, 20, 150, 22, 2.5),
     bunker,
     transformer,
     searchlight,
-    riverboat: fastBoat,
-    fastboat: fastBoat,
-    merchant,
+    riverboat: fitM(fastBoat, 5, 20, 6, 0.5),   // a river patrol boat
+    fastboat: fitM(fastBoat, 5, 25, 6, 0.5),    // a fast boat
+    merchant: fitM(merchant, 22, 130, 25, 2.5),
     flag: flagpole,
     rail: wagon,
     tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),

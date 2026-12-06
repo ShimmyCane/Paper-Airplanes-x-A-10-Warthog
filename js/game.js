@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.35 (2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
+    PA.VERSION = '0.37 (2026-12-06: a 3D flight model with fluid pitch and roll, a vertical climb at boost, a realistic cruise (130 m/s at 300 m), a chase camera that lags the nose, ships and the hangar drawn larger; 2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -262,35 +262,35 @@ var PA;
     }
     PA.altOf = altOf;
     PA.KINDS = {
-        tank_mbt: { r: 2.6, height: 2.6, hp: 2, points: 100, hostile: true, group: 'army', gun: { range: 350, cool: 1.4, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
-        tank_light: { r: 2.2, height: 2.0, hp: 1, points: 60, hostile: true, group: 'army', gun: { range: 320, cool: 1.6, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
-        apc: { r: 2.4, height: 2.2, hp: 1, points: 50, hostile: true, group: 'army', gun: { range: 320, cool: 1.2, speed: 320, type: 'mg', dmg: 4, elev: 0.6, spread: 0.06 } },
-        truck: { r: 2.0, height: 2.6, hp: 1, points: 40, group: 'farm' },
+        tank_mbt: { r: 3.2, height: 2.6, hp: 2, points: 100, hostile: true, group: 'army', gun: { range: 350, cool: 1.4, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
+        tank_light: { r: 2.6, height: 2.0, hp: 1, points: 60, hostile: true, group: 'army', gun: { range: 320, cool: 1.6, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
+        apc: { r: 2.8, height: 2.2, hp: 1, points: 50, hostile: true, group: 'army', gun: { range: 320, cool: 1.2, speed: 320, type: 'mg', dmg: 4, elev: 0.6, spread: 0.06 } },
+        truck: { r: 2.4, height: 2.6, hp: 1, points: 40, group: 'farm' },
         fuel: { r: 2.6, height: 2.6, hp: 1, points: 60, group: 'airfield' },
-        sam: { r: 3.0, height: 3.5, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 1100, cool: 10, speed: 170, type: 'sam', dmg: 45, elev: 1.5, spread: 0 } },
-        flak: { r: 2.0, height: 3.0, hp: 1, points: 80, hostile: true, group: 'army', gun: { range: 650, cool: 1.8, speed: 240, type: 'flak', dmg: 12, elev: 1.5, spread: 0.025 } },
+        sam: { r: 3.5, height: 3.5, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 1100, cool: 10, speed: 170, type: 'sam', dmg: 45, elev: 1.5, spread: 0 } },
+        flak: { r: 2.6, height: 3.0, hp: 1, points: 80, hostile: true, group: 'army', gun: { range: 650, cool: 1.8, speed: 240, type: 'flak', dmg: 12, elev: 1.5, spread: 0.025 } },
         farm: { r: 4.0, height: 4.0, hp: 1, points: 30, group: 'farm' },
-        barn: { r: 4.0, height: 3.5, hp: 1, points: 40, group: 'farm' },
-        city: { r: 3.0, height: 12, hp: 3, points: 120, group: 'town' },
-        barracks: { r: 5.0, height: 3.0, hp: 2, points: 120, group: 'army' },
-        hangar: { r: 6.0, height: 5.0, hp: 3, points: 200, group: 'airfield' },
-        jet: { r: 3.0, height: 2.5, hp: 1, points: 150, hostile: true, group: 'airfield' },
-        ship: { r: 6.0, height: 3.0, hp: 4, points: 250, hostile: true, group: 'port', gun: { range: 800, cool: 2.6, speed: 280, type: 'cannon', dmg: 20, elev: 1.2, spread: 0.015 } },
+        barn: { r: 6, height: 3.5, hp: 1, points: 40, group: 'farm' },
+        city: { r: 5.4, height: 12, hp: 3, points: 120, group: 'town' },
+        barracks: { r: 8, height: 3.0, hp: 2, points: 120, group: 'army' },
+        hangar: { r: 18, height: 5.0, hp: 3, points: 200, group: 'airfield' },
+        jet: { r: 5, height: 2.5, hp: 1, points: 150, hostile: true, group: 'airfield' },
+        ship: { r: 33, height: 3.0, hp: 4, points: 250, hostile: true, group: 'port', gun: { range: 800, cool: 2.6, speed: 280, type: 'cannon', dmg: 20, elev: 1.2, spread: 0.015 } },
         rail: { r: 2.5, height: 2.5, hp: 1, points: 40, group: 'rail' },
-        fighter: { r: 4.5, height: 3.0, hp: 1, points: 200, hostile: true, group: 'air', gun: { range: 380, cool: 2.6, speed: 330, type: 'mg', dmg: 6, elev: 1.6, spread: 0.03 } },
-        ally: { r: 3.0, height: 2.5, hp: 1, points: -300, group: 'air' },
+        fighter: { r: 6.5, height: 3.0, hp: 1, points: 200, hostile: true, group: 'air', gun: { range: 380, cool: 2.6, speed: 330, type: 'mg', dmg: 6, elev: 1.6, spread: 0.03 } },
+        ally: { r: 5, height: 2.5, hp: 1, points: -300, group: 'air' },
         // The battle units (level and free-for-all fights). Several hits to sink the big ones.
         flag: { r: 6, height: 7, hp: 1, points: 0, group: 'army' }, // a marker: nothing fires at it
         bunker: { r: 4, height: 2.8, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 400, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
         transformer: { r: 5, height: 5, hp: 3, points: 300, hostile: true, group: 'army' },
         searchlight: { r: 2.5, height: 7, hp: 2, points: 120, hostile: true, group: 'army', gun: { range: 650, cool: 2.2, speed: 300, type: 'mg', dmg: 4, elev: 1.4, spread: 0.04 } },
-        riverboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
-        fastboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
-        merchant: { r: 6, height: 5, hp: 4, points: 0, group: 'port' },
-        carrier: { r: 14, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
-        battleship: { r: 12, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
-        destroyer: { r: 6, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
-        sam_ship: { r: 6, height: 5, hp: 2, points: 320, hostile: true, group: 'port', gun: { range: 1100, cool: 3, speed: 260, type: 'flak', dmg: 14, elev: 1.5, spread: 0.03 } },
+        riverboat: { r: 6, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        fastboat: { r: 7.5, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        merchant: { r: 39, height: 5, hp: 4, points: 0, group: 'port' },
+        carrier: { r: 99, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
+        battleship: { r: 78, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
+        destroyer: { r: 45, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
+        sam_ship: { r: 45, height: 5, hp: 2, points: 320, hostile: true, group: 'port', gun: { range: 1100, cool: 3, speed: 260, type: 'flak', dmg: 14, elev: 1.5, spread: 0.03 } },
         rival1: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
         rival2: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
         rival3: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
@@ -1441,6 +1441,29 @@ var PA;
 // changes as you fly round it. This is "sprite stacking".
 var PA;
 (function (PA) {
+    // A model on a different voxel grid, fitted to real metres (a narrower tank, a shorter truck).
+    // Each new voxel takes the first painted voxel of the old ones it covers, so thin parts survive a
+    // smaller grid; where the new grid is finer, it takes the old voxel it falls in.
+    function resampleVoxels(src, w, l, h, size) {
+        const out = new Voxels(w, l, h, size);
+        for (let z = 0; z < h; z++) {
+            const z0 = Math.floor(z * src.h / h), z1 = Math.max(z0 + 1, Math.floor((z + 1) * src.h / h));
+            for (let y = 0; y < l; y++) {
+                const y0 = Math.floor(y * src.l / l), y1 = Math.max(y0 + 1, Math.floor((y + 1) * src.l / l));
+                for (let x = 0; x < w; x++) {
+                    const x0 = Math.floor(x * src.w / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * src.w / w));
+                    let c = 0;
+                    for (let sz = z0; sz < Math.min(z1, src.h) && !c; sz++)
+                        for (let sy = y0; sy < Math.min(y1, src.l) && !c; sy++)
+                            for (let sx = x0; sx < Math.min(x1, src.w) && !c; sx++)
+                                c = src.data[(sz * src.l + sy) * src.w + sx];
+                    out.data[(z * l + y) * w + x] = c;
+                }
+            }
+        }
+        return out;
+    }
+    PA.resampleVoxels = resampleVoxels;
     class Voxels {
         // w, l, h: size in voxels. size: metres per voxel.
         constructor(w, l, h, size) {
@@ -2253,6 +2276,18 @@ var PA;
         v.box(11, 9, 3, 15, 17, 4, 0x6a735d); // a payload box on the back
         return v;
     }
+    // Real-world scale. The plane (18 m) and a tank (10 m) are true to size, and so are the houses.
+    // The big things are drawn larger: each voxel of a ship is bigger, so it keeps its voxel count.
+    // The game's hit radii (world.ts) grow by the same factors. A true 150 m destroyer would need
+    // a much finer model; for now it is 2.5 times the old size.
+    const SCALE_HANGAR = 2.2; // a large aircraft hangar, about 45 m across
+    function enlarged(build, k) {
+        return () => { const v = build(); v.size *= k; return v; };
+    }
+    // A model fitted to real metres: its voxels resampled to the width, length and height asked for.
+    function fitM(build, widthM, lengthM, heightM, sizeM) {
+        return () => PA.resampleVoxels(build(), Math.round(widthM / sizeM), Math.round(lengthM / sizeM), Math.round(heightM / sizeM), sizeM);
+    }
     // Every model by name. City towers and trees have several versions.
     PA.MODEL_BUILDERS = {
         plane: a10,
@@ -2264,22 +2299,22 @@ var PA;
         rival1: () => quad(20, 0.05, 0xf26b5b, 0x2f343c, 0xffd7cf, 0xc04434),
         rival2: () => quad(20, 0.05, 0x4f8fe0, 0x2f343c, 0xd3e5ff, 0x2e5d9e),
         rival3: () => quad(20, 0.05, 0xf4c84a, 0x2f343c, 0xfff1c2, 0xc9971f),
-        fighter: () => fighter(0xc4515a, 0x8e3640, 0x2f3b4a),
-        ally: () => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a),
-        jet: () => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652),
-        tank_mbt: tankMbt,
-        turret_mbt: turretMbt,
-        tank_light: tankLight,
+        fighter: enlarged(() => fighter(0xc4515a, 0x8e3640, 0x2f3b4a), 1.15), // about 15 m long, like a jet fighter
+        ally: enlarged(() => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a), 1.15),
+        jet: enlarged(() => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652), 1.15),
+        tank_mbt: fitM(tankMbt, 3.7, 9.8, 2.4, 0.41), // a main battle tank: 9.8 m long, 3.7 m wide
+        turret_mbt: fitM(turretMbt, 3.4, 7.2, 1.2, 0.41),
+        tank_light: fitM(tankLight, 3.2, 6.8, 2.0, 0.4),
         turret_light: turretLight,
         samdish: samDish,
         windmill,
         wreck,
         flagpole,
-        apc,
-        truck: () => truck(0xe07b53, 0xc9b07e),
-        fuel: fuelTruck,
-        sam,
-        flak,
+        apc: fitM(apc, 2.9, 7.6, 2.3, 0.42),
+        truck: fitM(() => truck(0xe07b53, 0xc9b07e), 2.4, 8.0, 2.8, 0.4),
+        fuel: fitM(fuelTruck, 2.5, 9.0, 3.2, 0.4),
+        sam: fitM(sam, 3.2, 9.0, 3.5, 0.45),
+        flak: fitM(flak, 3.2, 6.8, 2.6, 0.45),
         farm: () => house(0xf4e7cc, 0xd65a4a),
         house1: () => house(0xe8eef2, 0x5b8fbf),
         house2: () => house(0xf6dcc4, 0x7aa86a),
@@ -2287,19 +2322,20 @@ var PA;
         city: () => tower(6, 0xe9e4da),
         city1: () => tower(8, 0xd6e1ea),
         city2: () => tower(10, 0xf0d6c6),
-        barracks,
-        hangar,
-        ship,
-        carrier,
-        battleship,
-        destroyer,
-        sam_ship: samShip,
+        barracks: fitM(barracks, 12, 30, 6, 0.6),
+        hangar: enlarged(hangar, SCALE_HANGAR),
+        // The ships are fitted to real metres on a 2.5 m grid (finer than the enlarged voxels they grew from).
+        ship: fitM(ship, 17, 110, 20, 2.5), // a coastal cargo ship
+        carrier: fitM(carrier, 76, 330, 60, 2.5), // an aircraft carrier
+        battleship: fitM(battleship, 33, 260, 40, 2.5), // a battleship
+        destroyer: fitM(destroyer, 20, 150, 22, 2.5), // a destroyer
+        sam_ship: fitM(samShip, 20, 150, 22, 2.5),
         bunker,
         transformer,
         searchlight,
-        riverboat: fastBoat,
-        fastboat: fastBoat,
-        merchant,
+        riverboat: fitM(fastBoat, 5, 20, 6, 0.5), // a river patrol boat
+        fastboat: fitM(fastBoat, 5, 25, 6, 0.5), // a fast boat
+        merchant: fitM(merchant, 22, 130, 25, 2.5),
         flag: flagpole,
         rail: wagon,
         tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),
@@ -2317,40 +2353,50 @@ var PA;
     }
     PA.model = model;
 })(PA || (PA = {}));
-// The four forces, in plain numbers. No drawing here, so it can be tested in Node.
+// The forces on the plane, in real units: metres and seconds. No drawing here, so it can be
+// tested in Node. The plane has a nose (pitch, roll and heading) and a velocity vector that
+// the forces move. The velocity follows the lift, not the nose, so it lags behind a quick turn.
 //
-//   lift    pushes across the flight path; grows with speed² and with the angle
-//           of attack (alpha = nose angle minus flight-path angle)
-//   drag    pushes against the flight path; grows with speed² and with lift
-//   thrust  pushes along the nose (the A-10 engines; zero for a paper plane)
-//   weight  pulls down: mass × gravity
+//   thrust  pushes along the nose (the engine)
+//   lift    pushes across the velocity, toward the top of the wings; it grows with speed²
+//           and the angle of attack, and it tilts with the bank (so a banked plane turns)
+//   drag    pushes against the velocity; it grows with speed² and with lift
+//   weight  pulls down: gravity
 //
-// The vertical plane (forward speed vx, climb vy, altitude h) is worked out as a
-// side view. Yaw turns that plane round the vertical axis, so the plane can
-// turn left and right over the ground: X and Z are the ground position.
+// The sticks set the rate of pitch and roll (not the angle), with a short lag so the moves
+// are smooth. Yaw is not a control: the nose turns with the bank, as a real plane does.
 // Past the stall angle, lift falls away, so the plane sinks.
 var PA;
 (function (PA) {
+    PA.GRAVITY_M = 9.8;
     PA.AIR = {
         mass: 1,
-        kq: 0.012, // lift and drag per unit of speed²
-        cd0: 0.06, // drag with no lift
+        kq: 0.00087, // lift and drag per unit of speed² (per (m/s)²): level flight at about 130 m/s
+        cd0: 0.3, // drag with no lift
         kInduced: 0.03, // extra drag from lift
         clAlpha: 4.5, // lift per radian of angle of attack
         camber: 0.22, // lift with the nose exactly on the flight path (a curved wing)
-        stall: 0.26, // radians, about 15 degrees
-        maxThrust: 16, // the engine: boost reaches about 250 knots level (it was 6, about 125 knots)
-        pitchRate: 1.1, // radians per second when the nose is moved
-        maxPitch: 1.2, // radians (about 69 degrees): the nose cannot go over the top, or thrust would push backward
-        turnRate: 1.6, // radians per second of yaw at full steering (was 1.0): the turn circles about 80 m at boost speed, was 130 m
-        bankMax: 0.6, // radians of bank at full steering (the wings tilt into the turn)
-        stability: 1.0, // the tail pulls the nose back toward the flight path (was 0.5): a 15 % nose-up or nose-down hold stays clear of the stall
+        stall: 0.33, // radians, about 19 degrees: a fighter wing holds more lift near its stall
+        maxThrust: 12, // m/s² at full boost: about 1.2 times the weight, so a vertical climb is possible
+        pitchRate: 1.4, // radians per second at full pitch stick (about 80 degrees a second)
+        rollRate: 3.2, // radians per second at full roll stick (about 180 degrees a second)
+        maxPitch: 1.5, // radians (about 86 degrees): the nose can go nearly straight up or down
+        controlLag: 0.1, // seconds for the sticks to reach their rate: the moves are smooth, not jerky
+        bankMax: 2.6, // radians of roll at full stick, used for the drawing's tilt
         // The flight helper (a setting, on by default): what a modern jet's computer does.
-        alphaGuard: 0.2, // radians (about 11 degrees): the nose stops short of the stall angle
-        cruiseSpeed: 52, // m/s, about 100 knots: the engine adds power below this
-        autoGain: 0.08, // extra throttle for each m/s short of the cruise speed
-        slowSpeed: 38, // m/s, about 75 knots: slower than this in a climb, the nose eases down
+        alphaGuard: 0.28, // radians (about 16 degrees): the nose stops short of the stall angle (0.33)
+        cruiseSpeed: 130, // m/s, about 250 knots: the engine adds power below this
+        autoGain: 0.02, // extra throttle for each m/s short of the cruise speed
+        slowSpeed: 80, // m/s: slower than this in a climb, the nose eases down
         noseDrop: 0.5, // radians per second of nose-down when slow (full at 10 m/s under slowSpeed)
+    };
+    // The paper glider (no engine): the old, slow numbers. It keeps its tail, which turns the
+    // nose back to the flight path (stability), so a paper plane glides straight on its own.
+    PA.PAPER = {
+        kq: 0.012, cd0: 0.06, kInduced: 0.03, clAlpha: 4.5, camber: 0.22, stall: 0.26,
+        pitchRate: 1.1, rollRate: 2.0, maxPitch: 1.2, stability: 1.0, alphaGuard: 0.2,
+        slowSpeed: 38, noseDrop: 0.5, bankMax: 0.6,
+        mass: 1, maxThrust: 0, controlLag: 0.1, cruiseSpeed: 0, autoGain: 0, // no engine
     };
     class Aircraft {
         constructor(engine) {
@@ -2358,11 +2404,9 @@ var PA;
             this.X = 0; // ground position, metres (east)
             this.Z = 0; // ground position, metres (north, the start heading)
             this.h = 0; // altitude, metres
-            this.vx = 0; // forward speed in the vertical plane
-            this.vy = 0; // climb speed
-            this.pitch = 0; // nose angle (radians)
+            this.pitch = 0; // nose angle above the horizon (radians, +up)
             this.yaw = 0; // heading (radians, 0 = north, positive = turned right)
-            this.bank = 0; // wing tilt for drawing (radians, positive = right wing down)
+            this.bank = 0; // roll (radians, positive = right wing down; a full roll is 2π)
             this.throttle = 0;
             this.alpha = 0;
             this.stalled = false;
@@ -2371,78 +2415,151 @@ var PA;
             this.drag = [0, 0];
             this.weight = [0, 0];
             this.assist = false; // the flight helper: stall guard and automatic speed
+            this.VX = 0; // velocity, east, up and north (m/s)
+            this.VY = 0;
+            this.VZ = 0;
+            this.pCmd = 0; // the pitch and roll sticks after their lag
+            this.rCmd = 0;
+            this.holdH = NaN; // the height the helper holds, once the stick is let go
         }
         get speed() {
-            return Math.hypot(this.vx, this.vy);
+            return Math.hypot(this.VX, this.VY, this.VZ);
+        }
+        // The speed along the heading (the plane's forward speed on the ground).
+        get vx() {
+            return this.VX * Math.sin(this.yaw) + this.VZ * Math.cos(this.yaw);
+        }
+        set vx(v) {
+            const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw);
+            const along = this.VX * sx + this.VZ * sz;
+            this.VX += (v - along) * sx;
+            this.VZ += (v - along) * sz;
+        }
+        // The climb speed (up is positive).
+        get vy() {
+            return this.VY;
+        }
+        set vy(v) {
+            this.VY = v;
         }
         start(X, Z, h, speed, pitch, yaw, throttle) {
             this.X = X;
             this.Z = Z;
             this.h = h;
-            this.vx = speed * Math.cos(pitch);
-            this.vy = speed * Math.sin(pitch);
             this.pitch = pitch;
             this.yaw = yaw;
             this.bank = 0;
+            this.pCmd = 0;
+            this.rCmd = 0;
+            this.holdH = NaN;
+            const f = nose(pitch, yaw, 0);
+            this.VX = speed * f[0];
+            this.VY = speed * f[1];
+            this.VZ = speed * f[2];
             this.throttle = throttle;
         }
         // Moves the plane by dt seconds. Returns true if it touched the ground.
         step(dtIn, pilot, groundAt) {
             const dt = Math.min(dtIn, 1 / 30);
-            this.pitch += pilot.pitch * PA.AIR.pitchRate * dt;
-            this.pitch = Math.max(-PA.AIR.maxPitch, Math.min(PA.AIR.maxPitch, this.pitch));
-            this.yaw += pilot.yaw * PA.AIR.turnRate * dt;
-            this.bank += (pilot.yaw * PA.AIR.bankMax - this.bank) * Math.min(1, dt * 4);
+            const A = this.engine ? PA.AIR : PA.PAPER;
+            // The sticks reach their rate over controlLag seconds.
+            const k = Math.min(1, dt / A.controlLag);
+            this.pCmd += (clamp1(pilot.pitch) - this.pCmd) * k;
+            this.rCmd += (clamp1(pilot.yaw) - this.rCmd) * k;
+            this.pitch += this.pCmd * A.pitchRate * dt;
+            this.pitch = Math.max(-A.maxPitch, Math.min(A.maxPitch, this.pitch));
+            this.bank += this.rCmd * A.rollRate * dt;
+            this.bank = Math.atan2(Math.sin(this.bank), Math.cos(this.bank)); // keep within a half turn either way
             const v = this.speed;
             if (this.engine) {
                 let thr = clamp01(pilot.throttle);
                 // Automatic speed: below cruise speed the engine adds power on its own.
                 if (this.assist)
-                    thr = Math.max(thr, clamp01(thr + PA.AIR.autoGain * (PA.AIR.cruiseSpeed - v)));
+                    thr = Math.max(thr, clamp01(thr + A.autoGain * (A.cruiseSpeed - v)));
                 this.throttle = thr;
             }
-            const gamma = v > 0.01 ? Math.atan2(this.vy, this.vx) : this.pitch;
-            this.pitch -= PA.AIR.stability * (this.pitch - gamma) * dt;
-            // Stall guard: the nose cannot be pulled (or pushed) past the guard angle.
-            if (this.assist) {
-                const off = this.pitch - gamma;
-                if (off > PA.AIR.alphaGuard)
-                    this.pitch = gamma + PA.AIR.alphaGuard;
-                else if (off < -PA.AIR.alphaGuard)
-                    this.pitch = gamma - PA.AIR.alphaGuard;
-                // Too slow in a climb: the nose eases down to win speed back.
-                const slow = clamp01((PA.AIR.slowSpeed - v) / 10);
-                if (slow > 0 && this.pitch > 0)
-                    this.pitch -= PA.AIR.noseDrop * slow * dt;
+            // The nose turns with the bank (a coordinated turn). Clamped so a bank near 90° stays finite.
+            if (v > 1) {
+                const t = Math.max(-5, Math.min(5, Math.tan(this.bank)));
+                this.yaw += (PA.GRAVITY_M * t / Math.max(v, 40)) * dt;
             }
+            const f = nose(this.pitch, this.yaw, this.bank);
+            const u = upVector(this.pitch, this.yaw, this.bank);
+            // The flight path, and the angle of attack: the nose above it, in the vertical plane.
+            const vh = Math.hypot(this.VX, this.VZ);
+            const gamma = v > 0.01 ? Math.atan2(this.VY, vh) : this.pitch;
+            if (this.assist) {
+                // Trim: with the pitch stick centred, the nose holds the angle that keeps the plane level.
+                if (this.engine && Math.abs(this.pCmd) < 0.05 && v > 1) {
+                    // Altitude hold: the height at which the stick was let go is kept. The flight path
+                    // is steered back to it (a small slope per metre), and the nose sits at the trim angle above that path.
+                    if (Number.isNaN(this.holdH))
+                        this.holdH = this.h;
+                    const cb = Math.max(0.2, Math.abs(Math.cos(this.bank)));
+                    const push = this.throttle * PA.AIR.maxThrust * Math.sin(this.pitch);
+                    const need = ((PA.GRAVITY_M - push) / (A.kq * v * v * cb) - A.camber) / A.clAlpha;
+                    const trim = Math.max(-0.1, Math.min(0.25, need));
+                    const wantPath = Math.max(-0.1, Math.min(0.1, 0.005 * (this.holdH - this.h)));
+                    this.pitch += (wantPath + trim - this.pitch) * Math.min(1, dt * 1.0);
+                }
+                else {
+                    this.holdH = NaN;
+                }
+                // Stall guard: the nose cannot be pulled (or pushed) past the guard angle. Full boost
+                // lifts the guard, so a vertical climb is possible when asked for.
+                const boost = clamp01((clamp01(pilot.throttle) - 0.7) / 0.3); // the pilot's lever, not the automatic power
+                // In a steep dive the helper lets the nose lead the path up to the stall angle, to pull out.
+                const diving = this.engine && gamma < -0.35;
+                const guard = diving ? PA.AIR.stall - 0.02 : A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
+                const off = this.pitch - gamma;
+                if (off > guard)
+                    this.pitch = gamma + guard;
+                else if (off < -guard)
+                    this.pitch = gamma - guard;
+                // Too slow in a climb: the nose eases down to win speed back.
+                const slow = clamp01((A.slowSpeed - v) / 10);
+                if (slow > 0 && this.pitch > 0)
+                    this.pitch -= A.noseDrop * slow * dt;
+            }
+            if (!this.engine && v > 0.01)
+                this.pitch -= PA.PAPER.stability * (this.pitch - gamma) * dt; // the paper glider's tail
             const alpha = this.pitch - gamma;
             this.alpha = alpha;
             const a = Math.abs(alpha);
-            this.stalled = a > PA.AIR.stall;
-            let cl = PA.AIR.camber + PA.AIR.clAlpha * alpha;
+            this.stalled = a > A.stall;
+            let cl = A.camber + A.clAlpha * alpha;
             if (this.stalled) {
                 const sign = Math.sign(alpha);
-                cl = sign * PA.AIR.clAlpha * PA.AIR.stall * Math.max(0.3, 1 - (a - PA.AIR.stall) * 3);
+                cl = sign * A.clAlpha * A.stall * Math.max(0.3, 1 - (a - A.stall) * 3);
             }
-            const q = PA.AIR.kq * v * v;
+            const q = A.kq * v * v;
             const liftMag = v > 1 ? q * cl : 0;
-            const dragMag = q * (PA.AIR.cd0 + PA.AIR.kInduced * cl * cl);
-            const ux = v > 0.01 ? this.vx / v : Math.cos(this.pitch);
-            const uy = v > 0.01 ? this.vy / v : Math.sin(this.pitch);
-            const thrustMag = this.engine ? this.throttle * PA.AIR.maxThrust : 0;
-            this.thrust = [Math.cos(this.pitch) * thrustMag, Math.sin(this.pitch) * thrustMag];
-            this.lift = [-uy * liftMag, ux * liftMag];
-            this.drag = [-ux * dragMag, -uy * dragMag];
-            this.weight = [0, -PA.AIR.mass * PA.GRAVITY];
-            const ax = (this.thrust[0] + this.lift[0] + this.drag[0]) / PA.AIR.mass;
-            const ay = (this.thrust[1] + this.lift[1] + this.drag[1] + this.weight[1]) / PA.AIR.mass;
-            this.vx += ax * dt;
-            this.vy += ay * dt;
-            // Move along the heading, and climb or sink.
-            const run = this.vx * dt;
-            this.X += run * Math.sin(this.yaw);
-            this.Z += run * Math.cos(this.yaw);
-            this.h += this.vy * dt;
+            const dragMag = q * (A.cd0 + A.kInduced * cl * cl);
+            // Unit vectors: along the velocity, and the lift direction (the top of the wings, across the velocity).
+            const ux0 = v > 0.01 ? this.VX / v : f[0];
+            const uy0 = v > 0.01 ? this.VY / v : f[1];
+            const uz0 = v > 0.01 ? this.VZ / v : f[2];
+            const along = u[0] * ux0 + u[1] * uy0 + u[2] * uz0;
+            let lx = u[0] - along * ux0, ly = u[1] - along * uy0, lz = u[2] - along * uz0;
+            const ll = Math.hypot(lx, ly, lz) || 1;
+            lx /= ll;
+            ly /= ll;
+            lz /= ll;
+            const thrustMag = this.engine ? this.throttle * A.maxThrust : 0;
+            this.thrust = [f[0] * thrustMag, f[1] * thrustMag];
+            this.lift = [lx * liftMag, ly * liftMag];
+            this.drag = [-ux0 * dragMag, -uy0 * dragMag];
+            this.weight = [0, -A.mass * PA.GRAVITY_M];
+            const ax = f[0] * thrustMag + lx * liftMag - ux0 * dragMag;
+            const ay = f[1] * thrustMag + ly * liftMag - uy0 * dragMag - A.mass * PA.GRAVITY_M;
+            const az = f[2] * thrustMag + lz * liftMag - uz0 * dragMag;
+            this.VX += ax * dt;
+            this.VY += ay * dt;
+            this.VZ += az * dt;
+            // Move along the velocity.
+            this.X += this.VX * dt;
+            this.Z += this.VZ * dt;
+            this.h += this.VY * dt;
             const ground = groundAt(this.X, this.Z);
             if (this.h <= ground) {
                 this.h = ground;
@@ -2452,8 +2569,23 @@ var PA;
         }
     }
     PA.Aircraft = Aircraft;
+    // The nose, as a unit vector (east, up, north), for a pitch, heading and bank.
+    function nose(pitch, yaw, bank) {
+        return [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+    }
+    // The top of the wings: the nose's up direction, turned by the bank.
+    function upVector(pitch, yaw, bank) {
+        // Level, with the nose at the pitch: the up direction on the nose's side.
+        const u0 = [-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw)];
+        const r0 = [Math.cos(yaw), 0, -Math.sin(yaw)]; // right, level
+        const cb = Math.cos(bank), sb = Math.sin(bank);
+        return [u0[0] * cb + r0[0] * sb, u0[1] * cb + r0[1] * sb, u0[2] * cb + r0[2] * sb];
+    }
     function clamp01(v) {
         return Math.max(0, Math.min(1, v));
+    }
+    function clamp1(v) {
+        return Math.max(-1, Math.min(1, v));
     }
 })(PA || (PA = {}));
 // Drone flight: a multirotor, not a wing. The rotors push straight up out of the frame; tilting
@@ -3073,7 +3205,8 @@ var PA;
     const AMMO_RECHARGE = 4; // rounds per second, always coming back
     const RESUPPLY_COOL = 45; // seconds between reloads from ⚙️
     const SHOT_SPEED = 260;
-    const CRUISE_THROTTLE = 0.6; // the default lever: about 130 knots level (it was 36%, which capped flight near 100)
+    const CRUISE_THROTTLE = 0.4; // the default lever: about 250 knots level, at the cruise altitude below
+    const CRUISE_ALT = 300; // metres above the ground (about 1000 feet), the jet starts and resumes here
     const BULLET_LIFE = 1.6;
     const SHELL_LIFE = 4;
     const BLINK_SECONDS = 1.2;
@@ -3216,10 +3349,10 @@ var PA;
             }
             else if (this.missionSpec.start === 'return') {
                 // Already flying home, a little way north of the field.
-                this.plane.start(0, 900, PA.groundAt(0, 900) + 70, 60, 0, 0, CRUISE_THROTTLE);
+                this.plane.start(0, 900, PA.groundAt(0, 900) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
             }
             else {
-                this.plane.start(0, 0, PA.groundAt(0, 0) + 10, 50, 0.05, 0, CRUISE_THROTTLE);
+                this.plane.start(0, 0, PA.groundAt(0, 0) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
             }
             this.phase = 'flying';
             if (this.missionSpec.goal === 'race')
@@ -3650,7 +3783,7 @@ var PA;
             this.phase = 'flying';
             this.hull = 100;
             this.blink = 0;
-            this.plane.start(0, 0, PA.groundAt(0, 0) + 80, 90, 0, 0, CRUISE_THROTTLE);
+            this.plane.start(0, 0, PA.groundAt(0, 0) + CRUISE_ALT, 130, 0, 0, CRUISE_THROTTLE);
         }
         // Finishing a mission (or the End mission button): the next one starts, fully restocked.
         endMission() {
@@ -4739,17 +4872,47 @@ var PA;
         top: { back: 1.5, up: 32, tilt: 1.35 },
         cockpit: { back: -0.15, up: 0.08, tilt: 0.1 },
     };
+    // The chase camera lags the plane. Its heading, pitch and bank ease toward the plane's over a
+    // fraction of a second, so a quick turn or a climb is seen a moment late. Its pitch follows only
+    // part of the nose (PITCH_FOLLOW), so the camera stays biased toward the horizon: pointing straight
+    // up, it turns up slowly and only part of the way; straight down, it sinks slowly.
+    const CHASE_LAG = { yaw: 0.5, pitch: 0.9, bank: 0.35 }; // seconds to close most of the gap
+    const PITCH_FOLLOW = 0.55; // the share of the nose's pitch the camera takes
+    const chase = { t: NaN, yaw: 0, pitch: 0, bank: 0 };
+    function updateChase(g) {
+        const p = g.plane;
+        const dt = g.time - chase.t;
+        chase.t = g.time;
+        if (!(dt > 0 && dt < 0.5)) { // first frame, a new flight, or a jump: snap to the plane
+            chase.yaw = p.yaw;
+            chase.pitch = PITCH_FOLLOW * p.pitch;
+            chase.bank = p.bank;
+            return;
+        }
+        const ease = (tau) => 1 - Math.exp(-dt / tau);
+        const dyaw = Math.atan2(Math.sin(p.yaw - chase.yaw), Math.cos(p.yaw - chase.yaw));
+        chase.yaw += dyaw * ease(CHASE_LAG.yaw);
+        chase.pitch += (PITCH_FOLLOW * p.pitch - chase.pitch) * ease(CHASE_LAG.pitch);
+        chase.bank += (p.bank - chase.bank) * ease(CHASE_LAG.bank);
+    }
     function makeCam(g) {
         const p = g.plane;
         const drone = g.settings.mode === 'drone';
         const fpv = drone && g.settings.view === 'cockpit';
+        // The jet and the paper plane's chase camera lag the plane; drones and the other views do not.
+        const lagged = !drone && g.settings.view === 'chase';
+        if (lagged)
+            updateChase(g);
+        const yawC = lagged ? chase.yaw : p.yaw;
+        const bankC = lagged ? chase.bank : p.bank;
+        const pitchC = lagged ? chase.pitch : 0;
         const v0 = (drone ? DRONE_VIEWS : VIEWS)[g.settings.view];
         // The FPV camera: camera and military drones hold it level on a gimbal; on the hobby and
         // racing quads it is bolted to the frame (the racer's tilted up), so it tips and rolls with it.
         const kind = drone ? p.kind : 'camera';
         const gimbal = kind === 'camera' || kind === 'military';
-        const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : v0;
-        const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+        const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : { back: v0.back, up: v0.up, tilt: v0.tilt - pitchC };
+        const sinY = Math.sin(yawC), cosY = Math.cos(yawC);
         const hx = sinY, hz = cosY; // horizontal forward
         const rhx = cosY, rhz = -sinY; // horizontal right
         const px = p.X - hx * v.back;
@@ -4757,14 +4920,14 @@ var PA;
         const pz = p.Z - hz * v.back;
         // Look down by the view's tilt, then roll with part of the bank (a right bank rolls the
         // camera right, so the land tips the other way). The top view stays level.
-        const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * p.bank;
+        const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * bankC;
         const ct = Math.cos(v.tilt), st = Math.sin(v.tilt);
         const fx = hx * ct, fy = -st, fz = hz * ct;
         const u0x = hx * st, u0y = ct, u0z = hz * st;
         const cb = Math.cos(roll), sb = Math.sin(roll);
         const rx = rhx * cb + u0x * sb, ry = u0y * sb, rz = rhz * cb + u0z * sb;
         const ux = u0x * cb - rhx * sb, uy = u0y * cb, uz = u0z * cb - rhz * sb;
-        return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: p.yaw };
+        return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: yawC };
     }
     // World point → screen point and depth, or null if it is behind the camera.
     function project(c, X, h, Z) {
@@ -4777,30 +4940,39 @@ var PA;
         return [PA.W / 2 + (FOCAL * xc) / zc, PA.H / 2 - (FOCAL * yc) / zc, zc];
     }
     // ---- 1. Sky and ground, pixel by pixel ----------------------------------------------
-    // The slow-changing fields (wild land, region, a little variation) are kept on an 8 m grid
-    // around the camera, so each pixel reads four stored corners instead of working them out.
-    const GRID = 8, GN = 512, GMASK = 511;
-    const gTagX = new Int32Array(GN * GN).fill(0x7fffffff);
-    const gTagZ = new Int32Array(GN * GN);
-    const gWild = new Float32Array(GN * GN);
-    const gRegion = new Float32Array(GN * GN);
-    const gVar = new Float32Array(GN * GN);
-    // The land's height and its slope (metres of rise per metre east and north), on the same grid.
-    const gHill = new Float32Array(GN * GN);
-    const gSlopeX = new Float32Array(GN * GN);
-    const gSlopeZ = new Float32Array(GN * GN);
-    function gridCell(ix, iz) {
-        const k = (ix & GMASK) + ((iz & GMASK) << 9);
-        if (gTagX[k] !== ix || gTagZ[k] !== iz) {
-            gTagX[k] = ix;
-            gTagZ[k] = iz;
-            const X = ix * GRID, Z = iz * GRID;
-            gWild[k] = PA.wildValue(X, Z);
-            gRegion[k] = PA.regionValue(X, Z);
-            gVar[k] = PA.hash2(ix, iz);
-            gHill[k] = PA.groundAt(X, Z);
-            gSlopeX[k] = (PA.groundAt(X + 4, Z) - PA.groundAt(X - 4, Z)) / 8;
-            gSlopeZ[k] = (PA.groundAt(X, Z + 4) - PA.groundAt(X, Z - 4)) / 8;
+    // The slow-changing fields (wild land, region, a little variation, the land's height and slope)
+    // are kept on grids, so each pixel reads four stored corners instead of working them out.
+    // The near grid (8 m cells, 4 km across) serves the ground close to the plane. The far grid
+    // (32 m cells, 16 km across) serves the ground beyond FAR_FIELDS: the near grid cannot hold the
+    // whole horizon, so far pixels evicted each other and regenerated their cells every frame.
+    const FAR_FIELDS = 2000; // metres
+    const HAZE_END = 6000; // metres: beyond this the haze (FOG) makes the ground the horizon colour
+    // Each cell keeps its fields side by side in one array of 8 numbers: the wild land, the region,
+    // a little variation, the height, the slope east and north, and the cell tags. Side by side,
+    // four corners read four lines of memory instead of twenty-four.
+    const CELL = 8, F_WILD = 0, F_REGION = 1, F_VAR = 2, F_HILL = 3, F_SX = 4, F_SZ = 5, F_TX = 6, F_TZ = 7;
+    function makeGrid(cell, n) {
+        const data = new Float32Array(n * n * CELL);
+        for (let k = 0; k < n * n; k++) {
+            data[k * CELL + F_TX] = 2e9;
+        } // no cell stored yet
+        return { cell, mask: n - 1, shift: Math.round(Math.log2(n)), data };
+    }
+    const NEAR = makeGrid(8, 512), FAR = makeGrid(32, 512);
+    // The slot for cell (ix, iz), generated if it is not stored yet. Returns the offset of its fields.
+    function gridCell(G, ix, iz) {
+        const k = ((ix & G.mask) + ((iz & G.mask) << G.shift)) * CELL;
+        const d = G.data;
+        if (d[k + F_TX] !== ix || d[k + F_TZ] !== iz) {
+            d[k + F_TX] = ix;
+            d[k + F_TZ] = iz;
+            const X = ix * G.cell, Z = iz * G.cell;
+            d[k + F_WILD] = PA.wildValue(X, Z);
+            d[k + F_REGION] = PA.regionValue(X, Z);
+            d[k + F_VAR] = PA.hash2(ix, iz);
+            d[k + F_HILL] = PA.groundAt(X, Z);
+            d[k + F_SX] = (PA.groundAt(X + 4, Z) - PA.groundAt(X - 4, Z)) / 8;
+            d[k + F_SZ] = (PA.groundAt(X, Z + 4) - PA.groundAt(X, Z - 4)) / 8;
         }
         return k;
     }
@@ -4834,23 +5006,23 @@ var PA;
     function pack(r, g, b) {
         return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
     }
-    // The fields at one point, smoothly between the stored grid corners.
+    // The fields at one point, smoothly between the stored grid corners. far picks the coarse grid.
     let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
-    function readFields(X, Z) {
-        const gx = X / GRID, gz = Z / GRID;
+    function readFields(X, Z, far = false) {
+        const G = far ? FAR : NEAR;
+        const d = G.data;
+        const gx = X / G.cell, gz = Z / G.cell;
         const ix = Math.floor(gx), iz = Math.floor(gz);
         const tx = gx - ix, tz = gz - iz;
-        const a = gridCell(ix, iz);
-        const b = gTagX[(a & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(a & ~GMASK) | ((ix + 1) & GMASK)] === iz ? (a & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz);
-        const c = gridCell(ix, iz + 1);
-        const d = gTagX[(c & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(c & ~GMASK) | ((ix + 1) & GMASK)] === iz + 1 ? (c & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz + 1);
+        const a = gridCell(G, ix, iz), b = gridCell(G, ix + 1, iz);
+        const c = gridCell(G, ix, iz + 1), e = gridCell(G, ix + 1, iz + 1);
         const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
-        fWild = gWild[a] * w00 + gWild[b] * w10 + gWild[c] * w01 + gWild[d] * w11;
-        fRegion = gRegion[a] * w00 + gRegion[b] * w10 + gRegion[c] * w01 + gRegion[d] * w11;
-        fVar = gVar[a] * w00 + gVar[b] * w10 + gVar[c] * w01 + gVar[d] * w11;
-        fHill = gHill[a] * w00 + gHill[b] * w10 + gHill[c] * w01 + gHill[d] * w11;
-        fSlopeX = gSlopeX[a] * w00 + gSlopeX[b] * w10 + gSlopeX[c] * w01 + gSlopeX[d] * w11;
-        fSlopeZ = gSlopeZ[a] * w00 + gSlopeZ[b] * w10 + gSlopeZ[c] * w01 + gSlopeZ[d] * w11;
+        fWild = d[a + F_WILD] * w00 + d[b + F_WILD] * w10 + d[c + F_WILD] * w01 + d[e + F_WILD] * w11;
+        fRegion = d[a + F_REGION] * w00 + d[b + F_REGION] * w10 + d[c + F_REGION] * w01 + d[e + F_REGION] * w11;
+        fVar = d[a + F_VAR] * w00 + d[b + F_VAR] * w10 + d[c + F_VAR] * w01 + d[e + F_VAR] * w11;
+        fHill = d[a + F_HILL] * w00 + d[b + F_HILL] * w10 + d[c + F_HILL] * w01 + d[e + F_HILL] * w11;
+        fSlopeX = d[a + F_SX] * w00 + d[b + F_SX] * w10 + d[c + F_SX] * w01 + d[e + F_SX] * w11;
+        fSlopeZ = d[a + F_SZ] * w00 + d[b + F_SZ] * w10 + d[c + F_SZ] * w01 + d[e + F_SZ] * w11;
     }
     function mod(a, n) {
         return a - Math.floor(a / n) * n;
@@ -4943,7 +5115,7 @@ var PA;
         const fog = fogAt(dist);
         if (fog > 0.985)
             return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
-        readFields(X, Z);
+        readFields(X, Z, dist > FAR_FIELDS);
         const near = Math.max(0, 1 - dist / DETAIL_NEAR);
         let r = 0, g = 0, b = 0;
         let water = false;
@@ -5349,6 +5521,8 @@ var PA;
     }
     let bg = null;
     let bg32 = new Uint32Array(0);
+    let bgCv = null; // the background at its paint scale
+    let bgCtx = null;
     let halfGround = false; // set when a device is too slow: the ground is painted every other column
     // The horizon: for each bearing, the highest land (as an angle above the eye) and where it is.
     // Sky rays that pass under it are land, so a range beyond the ground rays still shows.
@@ -5381,15 +5555,21 @@ var PA;
     function paintBackground(ctx, g, c) {
         // The background is painted per device pixel: WD × HD of them, each a ray through the
         // camera. F is the focal length in device pixels.
-        const WD = PA.W * PA.RES, HD = PA.H * PA.RES, F = FOCAL * PA.RES;
+        // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
+        const PR = g.settings.detail === 0 ? 1 : PA.RES;
+        const WD = PA.W * PR, HD = PA.H * PR, F = FOCAL * PR;
         if (!bg || bg.width !== WD || bg.height !== HD) {
-            bg = ctx.createImageData(WD, HD);
+            bgCv = document.createElement('canvas');
+            bgCv.width = WD;
+            bgCv.height = HD;
+            bgCtx = bgCv.getContext('2d');
+            bg = bgCtx.createImageData(WD, HD);
             bg32 = new Uint32Array(bg.data.buffer);
         }
         const t = g.time;
         const camY = Math.max(1, c.py);
         const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
-        const sunX = sunScreen ? sunScreen[0] * PA.RES : 0, sunY = sunScreen ? sunScreen[1] * PA.RES : 0;
+        const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
         updateHorizon(c, t);
         for (let y = 0; y < HD; y++) {
             const by = (HD / 2 - (y + 0.5)) / F;
@@ -5404,8 +5584,10 @@ var PA;
                     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
                     // The ray meets the land where the land is, not at sea level: two steps onto the hill.
                     let tt = -camY / dy;
-                    for (let k = 0; k < 2; k++) {
-                        readFields(c.px + tt * dx, c.pz + tt * dz);
+                    // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
+                    const passes = tt * len > HAZE_END ? 0 : PR === 1 ? 1 : 2;
+                    for (let k = 0; k < passes; k++) {
+                        readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS);
                         tt = Math.max(1, (fHill - camY) / dy);
                     }
                     const dist = tt * len;
@@ -5420,7 +5602,7 @@ var PA;
                 }
                 else {
                     // The open sky is smooth: work out one pixel in four, except near the horizon and the sun.
-                    const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PA.RES && Math.abs(y - sunY) < 70 * PA.RES;
+                    const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PR && Math.abs(y - sunY) < 70 * PR;
                     if (dy > 0.1 && !nearSun && ((x & 1) === 1 || (y & 1) === 1)) {
                         bg32[row + x] = (x & 1) === 1 ? prev : bg32[row - WD + x];
                         prev = bg32[row + x];
@@ -5444,7 +5626,18 @@ var PA;
                 prev = col;
             }
         }
-        ctx.putImageData(bg, 0, 0);
+        if (PR === PA.RES) {
+            ctx.putImageData(bg, 0, 0);
+        }
+        else {
+            // Fast: the small picture is stretched to the full canvas with no smoothing, like the pixel art.
+            bgCtx.putImageData(bg, 0, 0);
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(bgCv, 0, 0, PA.W * PA.RES, PA.H * PA.RES);
+            ctx.restore();
+        }
     }
     // ---- Soft textures, made once -------------------------------------------------------
     function softDisc(size, stops) {
@@ -6762,7 +6955,7 @@ var PA;
     const DEFAULTS = {
         mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
-        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, autoReload: 1,
+        forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, detail: 1, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
         ringSize: 1, ringHeight: 1,
     };

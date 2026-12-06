@@ -35,9 +35,11 @@ function play(level, seed) {
   for (; t < MAX_SECONDS; t += DT) {
     const a = t * 0.12;
     const X = goal[0] + LOOP_R * Math.cos(a), Z = goal[1] + LOOP_R * Math.sin(a);
-    g.plane.X = X; g.plane.Z = Z;
-    g.plane.h = PA.groundAt(X, Z) + ALT;
-    g.plane.vy = 0;   // the pilot holds height: it draws fire, it does not fly into the slopes
+    // The plane is set to the loop as a whole: position, heading and speed along the circle, so the
+    // enemy's lead on the plane (it uses the plane's velocity) matches where the plane is going.
+    const speed = LOOP_R * 0.12;
+    const dX = -speed * Math.sin(a), dZ = speed * Math.cos(a);
+    g.plane.start(X, Z, PA.groundAt(X, Z) + ALT, speed, 0, Math.atan2(dX, dZ), 0);   // the pilot holds height: it draws fire
     g.update(DT);
     if (g.phase === 'crashed' && !wasCrashed) crashes++;
     wasCrashed = g.phase === 'crashed';

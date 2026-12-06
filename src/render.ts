@@ -114,17 +114,45 @@ namespace PA {
     yaw: number;                                  // the camera's heading
   }
 
+  // The chase camera lags the plane. Its heading, pitch and bank ease toward the plane's over a
+  // fraction of a second, so a quick turn or a climb is seen a moment late. Its pitch follows only
+  // part of the nose (PITCH_FOLLOW), so the camera stays biased toward the horizon: pointing straight
+  // up, it turns up slowly and only part of the way; straight down, it sinks slowly.
+  const CHASE_LAG = { yaw: 0.5, pitch: 0.9, bank: 0.35 };   // seconds to close most of the gap
+  const PITCH_FOLLOW = 0.55;                                 // the share of the nose's pitch the camera takes
+  const chase = { t: NaN, yaw: 0, pitch: 0, bank: 0 };
+  function updateChase(g: Game): void {
+    const p = g.plane;
+    const dt = g.time - chase.t;
+    chase.t = g.time;
+    if (!(dt > 0 && dt < 0.5)) {                     // first frame, a new flight, or a jump: snap to the plane
+      chase.yaw = p.yaw; chase.pitch = PITCH_FOLLOW * p.pitch; chase.bank = p.bank;
+      return;
+    }
+    const ease = (tau: number) => 1 - Math.exp(-dt / tau);
+    const dyaw = Math.atan2(Math.sin(p.yaw - chase.yaw), Math.cos(p.yaw - chase.yaw));
+    chase.yaw += dyaw * ease(CHASE_LAG.yaw);
+    chase.pitch += (PITCH_FOLLOW * p.pitch - chase.pitch) * ease(CHASE_LAG.pitch);
+    chase.bank += (p.bank - chase.bank) * ease(CHASE_LAG.bank);
+  }
+
   function makeCam(g: Game): Cam {
     const p = g.plane;
     const drone = g.settings.mode === 'drone';
     const fpv = drone && g.settings.view === 'cockpit';
+    // The jet and the paper plane's chase camera lag the plane; drones and the other views do not.
+    const lagged = !drone && g.settings.view === 'chase';
+    if (lagged) updateChase(g);
+    const yawC = lagged ? chase.yaw : p.yaw;
+    const bankC = lagged ? chase.bank : p.bank;
+    const pitchC = lagged ? chase.pitch : 0;
     const v0 = (drone ? DRONE_VIEWS : VIEWS)[g.settings.view];
     // The FPV camera: camera and military drones hold it level on a gimbal; on the hobby and
     // racing quads it is bolted to the frame (the racer's tilted up), so it tips and rolls with it.
     const kind = drone ? (p as Drone).kind : 'camera';
     const gimbal = kind === 'camera' || kind === 'military';
-    const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : v0;
-    const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+    const v = fpv ? { back: v0.back, up: v0.up, tilt: gimbal ? 0.1 : (kind === 'racer' ? -0.35 : -0.08) - p.pitch } : { back: v0.back, up: v0.up, tilt: v0.tilt - pitchC };
+    const sinY = Math.sin(yawC), cosY = Math.cos(yawC);
     const hx = sinY, hz = cosY;             // horizontal forward
     const rhx = cosY, rhz = -sinY;          // horizontal right
     const px = p.X - hx * v.back;
@@ -132,14 +160,14 @@ namespace PA {
     const pz = p.Z - hz * v.back;
     // Look down by the view's tilt, then roll with part of the bank (a right bank rolls the
     // camera right, so the land tips the other way). The top view stays level.
-    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * p.bank;
+    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * bankC;
     const ct = Math.cos(v.tilt), st = Math.sin(v.tilt);
     const fx = hx * ct, fy = -st, fz = hz * ct;
     const u0x = hx * st, u0y = ct, u0z = hz * st;
     const cb = Math.cos(roll), sb = Math.sin(roll);
     const rx = rhx * cb + u0x * sb, ry = u0y * sb, rz = rhz * cb + u0z * sb;
     const ux = u0x * cb - rhx * sb, uy = u0y * cb, uz = u0z * cb - rhz * sb;
-    return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: p.yaw };
+    return { px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz, roll, yaw: yawC };
   }
 
   // World point → screen point and depth, or null if it is behind the camera.
@@ -154,31 +182,39 @@ namespace PA {
 
   // ---- 1. Sky and ground, pixel by pixel ----------------------------------------------
 
-  // The slow-changing fields (wild land, region, a little variation) are kept on an 8 m grid
-  // around the camera, so each pixel reads four stored corners instead of working them out.
-  const GRID = 8, GN = 512, GMASK = 511;
-  const gTagX = new Int32Array(GN * GN).fill(0x7fffffff);
-  const gTagZ = new Int32Array(GN * GN);
-  const gWild = new Float32Array(GN * GN);
-  const gRegion = new Float32Array(GN * GN);
-  const gVar = new Float32Array(GN * GN);
-  // The land's height and its slope (metres of rise per metre east and north), on the same grid.
-  const gHill = new Float32Array(GN * GN);
-  const gSlopeX = new Float32Array(GN * GN);
-  const gSlopeZ = new Float32Array(GN * GN);
+  // The slow-changing fields (wild land, region, a little variation, the land's height and slope)
+  // are kept on grids, so each pixel reads four stored corners instead of working them out.
+  // The near grid (8 m cells, 4 km across) serves the ground close to the plane. The far grid
+  // (32 m cells, 16 km across) serves the ground beyond FAR_FIELDS: the near grid cannot hold the
+  // whole horizon, so far pixels evicted each other and regenerated their cells every frame.
+  const FAR_FIELDS = 2000;     // metres
+  const HAZE_END = 6000;       // metres: beyond this the haze (FOG) makes the ground the horizon colour
+  // Each cell keeps its fields side by side in one array of 8 numbers: the wild land, the region,
+  // a little variation, the height, the slope east and north, and the cell tags. Side by side,
+  // four corners read four lines of memory instead of twenty-four.
+  const CELL = 8, F_WILD = 0, F_REGION = 1, F_VAR = 2, F_HILL = 3, F_SX = 4, F_SZ = 5, F_TX = 6, F_TZ = 7;
+  interface FieldGrid { cell: number; mask: number; shift: number; data: Float32Array; }
+  function makeGrid(cell: number, n: number): FieldGrid {
+    const data = new Float32Array(n * n * CELL);
+    for (let k = 0; k < n * n; k++) { data[k * CELL + F_TX] = 2e9; }   // no cell stored yet
+    return { cell, mask: n - 1, shift: Math.round(Math.log2(n)), data };
+  }
+  const NEAR = makeGrid(8, 512), FAR = makeGrid(32, 512);
 
-  function gridCell(ix: number, iz: number): number {
-    const k = (ix & GMASK) + ((iz & GMASK) << 9);
-    if (gTagX[k] !== ix || gTagZ[k] !== iz) {
-      gTagX[k] = ix;
-      gTagZ[k] = iz;
-      const X = ix * GRID, Z = iz * GRID;
-      gWild[k] = wildValue(X, Z);
-      gRegion[k] = regionValue(X, Z);
-      gVar[k] = hash2(ix, iz);
-      gHill[k] = groundAt(X, Z);
-      gSlopeX[k] = (groundAt(X + 4, Z) - groundAt(X - 4, Z)) / 8;
-      gSlopeZ[k] = (groundAt(X, Z + 4) - groundAt(X, Z - 4)) / 8;
+  // The slot for cell (ix, iz), generated if it is not stored yet. Returns the offset of its fields.
+  function gridCell(G: FieldGrid, ix: number, iz: number): number {
+    const k = ((ix & G.mask) + ((iz & G.mask) << G.shift)) * CELL;
+    const d = G.data;
+    if (d[k + F_TX] !== ix || d[k + F_TZ] !== iz) {
+      d[k + F_TX] = ix;
+      d[k + F_TZ] = iz;
+      const X = ix * G.cell, Z = iz * G.cell;
+      d[k + F_WILD] = wildValue(X, Z);
+      d[k + F_REGION] = regionValue(X, Z);
+      d[k + F_VAR] = hash2(ix, iz);
+      d[k + F_HILL] = groundAt(X, Z);
+      d[k + F_SX] = (groundAt(X + 4, Z) - groundAt(X - 4, Z)) / 8;
+      d[k + F_SZ] = (groundAt(X, Z + 4) - groundAt(X, Z - 4)) / 8;
     }
     return k;
   }
@@ -208,24 +244,23 @@ namespace PA {
   function pack(r: number, g: number, b: number): number {
     return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
   }
-
-  // The fields at one point, smoothly between the stored grid corners.
+  // The fields at one point, smoothly between the stored grid corners. far picks the coarse grid.
   let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
-  function readFields(X: number, Z: number): void {
-    const gx = X / GRID, gz = Z / GRID;
+  function readFields(X: number, Z: number, far = false): void {
+    const G = far ? FAR : NEAR;
+    const d = G.data;
+    const gx = X / G.cell, gz = Z / G.cell;
     const ix = Math.floor(gx), iz = Math.floor(gz);
     const tx = gx - ix, tz = gz - iz;
-    const a = gridCell(ix, iz);
-    const b = gTagX[(a & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(a & ~GMASK) | ((ix + 1) & GMASK)] === iz ? (a & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz);
-    const c = gridCell(ix, iz + 1);
-    const d = gTagX[(c & ~GMASK) | ((ix + 1) & GMASK)] === ix + 1 && gTagZ[(c & ~GMASK) | ((ix + 1) & GMASK)] === iz + 1 ? (c & ~GMASK) | ((ix + 1) & GMASK) : gridCell(ix + 1, iz + 1);
+    const a = gridCell(G, ix, iz), b = gridCell(G, ix + 1, iz);
+    const c = gridCell(G, ix, iz + 1), e = gridCell(G, ix + 1, iz + 1);
     const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
-    fWild = gWild[a] * w00 + gWild[b] * w10 + gWild[c] * w01 + gWild[d] * w11;
-    fRegion = gRegion[a] * w00 + gRegion[b] * w10 + gRegion[c] * w01 + gRegion[d] * w11;
-    fVar = gVar[a] * w00 + gVar[b] * w10 + gVar[c] * w01 + gVar[d] * w11;
-    fHill = gHill[a] * w00 + gHill[b] * w10 + gHill[c] * w01 + gHill[d] * w11;
-    fSlopeX = gSlopeX[a] * w00 + gSlopeX[b] * w10 + gSlopeX[c] * w01 + gSlopeX[d] * w11;
-    fSlopeZ = gSlopeZ[a] * w00 + gSlopeZ[b] * w10 + gSlopeZ[c] * w01 + gSlopeZ[d] * w11;
+    fWild = d[a + F_WILD] * w00 + d[b + F_WILD] * w10 + d[c + F_WILD] * w01 + d[e + F_WILD] * w11;
+    fRegion = d[a + F_REGION] * w00 + d[b + F_REGION] * w10 + d[c + F_REGION] * w01 + d[e + F_REGION] * w11;
+    fVar = d[a + F_VAR] * w00 + d[b + F_VAR] * w10 + d[c + F_VAR] * w01 + d[e + F_VAR] * w11;
+    fHill = d[a + F_HILL] * w00 + d[b + F_HILL] * w10 + d[c + F_HILL] * w01 + d[e + F_HILL] * w11;
+    fSlopeX = d[a + F_SX] * w00 + d[b + F_SX] * w10 + d[c + F_SX] * w01 + d[e + F_SX] * w11;
+    fSlopeZ = d[a + F_SZ] * w00 + d[b + F_SZ] * w10 + d[c + F_SZ] * w01 + d[e + F_SZ] * w11;
   }
 
   function mod(a: number, n: number): number {
@@ -307,7 +342,7 @@ namespace PA {
   function groundColor(X: number, Z: number, dist: number, dx: number, dy: number, dz: number, t: number): number {
     const fog = fogAt(dist);
     if (fog > 0.985) return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
-    readFields(X, Z);
+    readFields(X, Z, dist > FAR_FIELDS);
     const near = Math.max(0, 1 - dist / DETAIL_NEAR);
     let r = 0, g = 0, b = 0;
     let water = false;
@@ -508,6 +543,8 @@ namespace PA {
 
   let bg: ImageData | null = null;
   let bg32 = new Uint32Array(0);
+  let bgCv: HTMLCanvasElement | null = null;          // the background at its paint scale
+  let bgCtx: CanvasRenderingContext2D | null = null;
   let halfGround = false;     // set when a device is too slow: the ground is painted every other column
 
   // The horizon: for each bearing, the highest land (as an angle above the eye) and where it is.
@@ -534,15 +571,20 @@ namespace PA {
   function paintBackground(ctx: CanvasRenderingContext2D, g: Game, c: Cam): void {
     // The background is painted per device pixel: WD × HD of them, each a ray through the
     // camera. F is the focal length in device pixels.
-    const WD = W * RES, HD = H * RES, F = FOCAL * RES;
+    // PR is the paint scale: RES (High) or 1 (Fast, a quarter of the pixels, scaled up on the way out).
+    const PR = g.settings.detail === 0 ? 1 : RES;
+    const WD = W * PR, HD = H * PR, F = FOCAL * PR;
     if (!bg || bg.width !== WD || bg.height !== HD) {
-      bg = ctx.createImageData(WD, HD);
+      bgCv = document.createElement('canvas');
+      bgCv.width = WD; bgCv.height = HD;
+      bgCtx = bgCv.getContext('2d')!;
+      bg = bgCtx.createImageData(WD, HD);
       bg32 = new Uint32Array(bg.data.buffer);
     }
     const t = g.time;
     const camY = Math.max(1, c.py);
     const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
-    const sunX = sunScreen ? sunScreen[0] * RES : 0, sunY = sunScreen ? sunScreen[1] * RES : 0;
+    const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
     updateHorizon(c, t);
     for (let y = 0; y < HD; y++) {
       const by = (HD / 2 - (y + 0.5)) / F;
@@ -557,8 +599,10 @@ namespace PA {
           const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
           // The ray meets the land where the land is, not at sea level: two steps onto the hill.
           let tt = -camY / dy;
-          for (let k = 0; k < 2; k++) {
-            readFields(c.px + tt * dx, c.pz + tt * dz);
+          // Past the haze (HAZE_END) the ground is the horizon colour whatever the land is, so the land is not looked up.
+          const passes = tt * len > HAZE_END ? 0 : PR === 1 ? 1 : 2;
+          for (let k = 0; k < passes; k++) {
+            readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS);
             tt = Math.max(1, (fHill - camY) / dy);
           }
           const dist = tt * len;
@@ -568,7 +612,7 @@ namespace PA {
           if (c.py > CLOUD_LAYERS[0].base) col = skyClouds(c.px, c.py, c.pz, dx / len, dy / len, dz / len, col, dist);
         } else {
           // The open sky is smooth: work out one pixel in four, except near the horizon and the sun.
-          const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * RES && Math.abs(y - sunY) < 70 * RES;
+          const nearSun = sunScreen !== null && Math.abs(x - sunX) < 70 * PR && Math.abs(y - sunY) < 70 * PR;
           if (dy > 0.1 && !nearSun && ((x & 1) === 1 || (y & 1) === 1)) {
             bg32[row + x] = (x & 1) === 1 ? prev : bg32[row - WD + x];
             prev = bg32[row + x];
@@ -591,7 +635,17 @@ namespace PA {
         prev = col;
       }
     }
-    ctx.putImageData(bg, 0, 0);
+    if (PR === RES) {
+      ctx.putImageData(bg, 0, 0);
+    } else {
+      // Fast: the small picture is stretched to the full canvas with no smoothing, like the pixel art.
+      bgCtx!.putImageData(bg, 0, 0);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bgCv!, 0, 0, W * RES, H * RES);
+      ctx.restore();
+    }
   }
 
   // ---- Soft textures, made once -------------------------------------------------------
