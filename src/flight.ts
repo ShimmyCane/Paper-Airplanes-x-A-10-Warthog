@@ -21,7 +21,7 @@ namespace PA {
     kInduced: 0.03,   // extra drag from lift
     clAlpha: 4.5,     // lift per radian of angle of attack
     camber: 0.22,     // lift with the nose exactly on the flight path (a curved wing)
-    stall: 0.28,      // radians, about 16 degrees
+    stall: 0.33,      // radians, about 19 degrees: a fighter wing holds more lift near its stall
     maxThrust: 12,    // m/s² at full boost: about 1.2 times the weight, so a vertical climb is possible
     pitchRate: 1.4,   // radians per second at full pitch stick (about 80 degrees a second)
     rollRate: 3.2,    // radians per second at full roll stick (about 180 degrees a second)
@@ -29,7 +29,7 @@ namespace PA {
     controlLag: 0.1,  // seconds for the sticks to reach their rate: the moves are smooth, not jerky
     bankMax: 2.6,     // radians of roll at full stick, used for the drawing's tilt
     // The flight helper (a setting, on by default): what a modern jet's computer does.
-    alphaGuard: 0.2,  // radians (about 11 degrees): the nose stops short of the stall angle
+    alphaGuard: 0.28, // radians (about 16 degrees): the nose stops short of the stall angle (0.33)
     cruiseSpeed: 130, // m/s, about 250 knots: the engine adds power below this
     autoGain: 0.02,   // extra throttle for each m/s short of the cruise speed
     slowSpeed: 80,    // m/s: slower than this in a climb, the nose eases down
@@ -160,7 +160,7 @@ namespace PA {
           const push = this.throttle * AIR.maxThrust * Math.sin(this.pitch);
           const need = ((GRAVITY_M - push) / (A.kq * v * v * cb) - A.camber) / A.clAlpha;
           const trim = Math.max(-0.1, Math.min(0.25, need));
-          const wantPath = Math.max(-0.1, Math.min(0.1, 0.004 * (this.holdH - this.h)));
+          const wantPath = Math.max(-0.1, Math.min(0.1, 0.005 * (this.holdH - this.h)));
           this.pitch += (wantPath + trim - this.pitch) * Math.min(1, dt * 1.0);
         } else {
           this.holdH = NaN;
@@ -168,7 +168,9 @@ namespace PA {
         // Stall guard: the nose cannot be pulled (or pushed) past the guard angle. Full boost
         // lifts the guard, so a vertical climb is possible when asked for.
         const boost = clamp01((clamp01(pilot.throttle) - 0.7) / 0.3);   // the pilot's lever, not the automatic power
-        const guard = A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
+        // In a steep dive the helper lets the nose lead the path up to the stall angle, to pull out.
+        const diving = this.engine && gamma < -0.35;
+        const guard = diving ? AIR.stall - 0.02 : A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
         const off = this.pitch - gamma;
         if (off > guard) this.pitch = gamma + guard;
         else if (off < -guard) this.pitch = gamma - guard;

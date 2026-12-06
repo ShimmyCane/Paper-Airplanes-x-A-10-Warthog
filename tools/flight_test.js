@@ -1045,5 +1045,38 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   PA.setTheatre('country');
 }
 
+// 50. The flight helper, retuned: it holds level, holds a bank, pulls out of a dive that has room, and
+//     lets a boosted plane go near vertical. (A 3 s full-stick dive from 300 m cannot be saved: the
+//     game's safety floor does that job.)
+{
+  const h = new PA.Aircraft(true);
+  h.assist = true;
+  h.start(0, 0, 300, 130, 0, 0, 0.4);
+  let lo = 1e9, hi = -1e9;
+  for (let i = 0; i < 60 * 40; i++) { h.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat); if (i > 60 * 20) { lo = Math.min(lo, h.h); hi = Math.max(hi, h.h); } }
+  check('helper: a centred stick holds the height within 5 m after 20 s', hi - lo < 5, 'range ' + (hi - lo).toFixed(1) + ' m');
+
+  const b = new PA.Aircraft(true);
+  b.assist = true;
+  b.start(0, 0, 300, 130, 0, 0, 0.4);
+  for (let i = 0; i < 60 * 3; i++) b.step(1 / 60, { pitch: 0, yaw: Math.max(-1, Math.min(1, (1.05 - b.bank) * 3)), throttle: 0.4 }, flat);   // hold the bank at 60 degrees for 3 s
+  let bLo = 1e9;
+  for (let i = 0; i < 60 * 15; i++) { b.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat); bLo = Math.min(bLo, b.h); }
+  check('helper: a 60-degree bank holds the height (loses under 40 m in 15 s)', 300 - bLo < 40, 'lost ' + (300 - bLo).toFixed(0) + ' m');
+
+  const d = new PA.Aircraft(true);
+  d.assist = true;
+  d.start(0, 0, 600, 130, 0, 0, 0.4);
+  let dLo = 1e9, dTouch = false;
+  for (let i = 0; i < 60 * 25; i++) { if (d.step(1 / 60, { pitch: i < 180 ? -1 : 0, yaw: 0, throttle: 0.4 }, flat)) { dTouch = true; break; } dLo = Math.min(dLo, d.h); }
+  check('helper: a 3 s full-stick dive from 600 m is pulled out of', !dTouch && dLo > 100, 'lowest ' + dLo.toFixed(0) + ' m');
+
+  const v = new PA.Aircraft(true);
+  v.assist = true;
+  v.start(0, 0, 300, 130, 0, 0, 1);
+  for (let i = 0; i < 60 * 6; i++) v.step(1 / 60, { pitch: 1, yaw: 0, throttle: 1 }, flat);
+  check('helper: full boost lets the nose go near vertical (over 75 degrees)', v.pitch > 75 / 57.3, 'pitch ' + (v.pitch * 57.3).toFixed(0) + ' deg');
+}
+
 console.log(failures === 0 ? '\nAll flight checks passed.' : '\n' + failures + ' check(s) failed.');
 process.exit(failures ? 1 : 0);

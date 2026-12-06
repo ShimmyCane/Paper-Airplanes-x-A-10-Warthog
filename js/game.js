@@ -262,35 +262,35 @@ var PA;
     }
     PA.altOf = altOf;
     PA.KINDS = {
-        tank_mbt: { r: 2.6, height: 2.6, hp: 2, points: 100, hostile: true, group: 'army', gun: { range: 350, cool: 1.4, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
-        tank_light: { r: 2.2, height: 2.0, hp: 1, points: 60, hostile: true, group: 'army', gun: { range: 320, cool: 1.6, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
-        apc: { r: 2.4, height: 2.2, hp: 1, points: 50, hostile: true, group: 'army', gun: { range: 320, cool: 1.2, speed: 320, type: 'mg', dmg: 4, elev: 0.6, spread: 0.06 } },
-        truck: { r: 2.0, height: 2.6, hp: 1, points: 40, group: 'farm' },
+        tank_mbt: { r: 3.2, height: 2.6, hp: 2, points: 100, hostile: true, group: 'army', gun: { range: 350, cool: 1.4, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
+        tank_light: { r: 2.6, height: 2.0, hp: 1, points: 60, hostile: true, group: 'army', gun: { range: 320, cool: 1.6, speed: 320, type: 'mg', dmg: 4, elev: 0.3, spread: 0.05 } },
+        apc: { r: 2.8, height: 2.2, hp: 1, points: 50, hostile: true, group: 'army', gun: { range: 320, cool: 1.2, speed: 320, type: 'mg', dmg: 4, elev: 0.6, spread: 0.06 } },
+        truck: { r: 2.4, height: 2.6, hp: 1, points: 40, group: 'farm' },
         fuel: { r: 2.6, height: 2.6, hp: 1, points: 60, group: 'airfield' },
-        sam: { r: 3.0, height: 3.5, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 1100, cool: 10, speed: 170, type: 'sam', dmg: 45, elev: 1.5, spread: 0 } },
-        flak: { r: 2.0, height: 3.0, hp: 1, points: 80, hostile: true, group: 'army', gun: { range: 650, cool: 1.8, speed: 240, type: 'flak', dmg: 12, elev: 1.5, spread: 0.025 } },
+        sam: { r: 3.5, height: 3.5, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 1100, cool: 10, speed: 170, type: 'sam', dmg: 45, elev: 1.5, spread: 0 } },
+        flak: { r: 2.6, height: 3.0, hp: 1, points: 80, hostile: true, group: 'army', gun: { range: 650, cool: 1.8, speed: 240, type: 'flak', dmg: 12, elev: 1.5, spread: 0.025 } },
         farm: { r: 4.0, height: 4.0, hp: 1, points: 30, group: 'farm' },
-        barn: { r: 4.0, height: 3.5, hp: 1, points: 40, group: 'farm' },
-        city: { r: 3.0, height: 12, hp: 3, points: 120, group: 'town' },
-        barracks: { r: 5.0, height: 3.0, hp: 2, points: 120, group: 'army' },
-        hangar: { r: 9.6, height: 5.0, hp: 3, points: 200, group: 'airfield' },
-        jet: { r: 3.0, height: 2.5, hp: 1, points: 150, hostile: true, group: 'airfield' },
-        ship: { r: 15, height: 3.0, hp: 4, points: 250, hostile: true, group: 'port', gun: { range: 800, cool: 2.6, speed: 280, type: 'cannon', dmg: 20, elev: 1.2, spread: 0.015 } },
+        barn: { r: 6, height: 3.5, hp: 1, points: 40, group: 'farm' },
+        city: { r: 5.4, height: 12, hp: 3, points: 120, group: 'town' },
+        barracks: { r: 8, height: 3.0, hp: 2, points: 120, group: 'army' },
+        hangar: { r: 18, height: 5.0, hp: 3, points: 200, group: 'airfield' },
+        jet: { r: 5, height: 2.5, hp: 1, points: 150, hostile: true, group: 'airfield' },
+        ship: { r: 33, height: 3.0, hp: 4, points: 250, hostile: true, group: 'port', gun: { range: 800, cool: 2.6, speed: 280, type: 'cannon', dmg: 20, elev: 1.2, spread: 0.015 } },
         rail: { r: 2.5, height: 2.5, hp: 1, points: 40, group: 'rail' },
-        fighter: { r: 4.5, height: 3.0, hp: 1, points: 200, hostile: true, group: 'air', gun: { range: 380, cool: 2.6, speed: 330, type: 'mg', dmg: 6, elev: 1.6, spread: 0.03 } },
-        ally: { r: 3.0, height: 2.5, hp: 1, points: -300, group: 'air' },
+        fighter: { r: 6.5, height: 3.0, hp: 1, points: 200, hostile: true, group: 'air', gun: { range: 380, cool: 2.6, speed: 330, type: 'mg', dmg: 6, elev: 1.6, spread: 0.03 } },
+        ally: { r: 5, height: 2.5, hp: 1, points: -300, group: 'air' },
         // The battle units (level and free-for-all fights). Several hits to sink the big ones.
         flag: { r: 6, height: 7, hp: 1, points: 0, group: 'army' }, // a marker: nothing fires at it
         bunker: { r: 4, height: 2.8, hp: 2, points: 150, hostile: true, group: 'army', gun: { range: 400, cool: 1.3, speed: 300, type: 'mg', dmg: 5, elev: 0.5, spread: 0.04 } },
         transformer: { r: 5, height: 5, hp: 3, points: 300, hostile: true, group: 'army' },
         searchlight: { r: 2.5, height: 7, hp: 2, points: 120, hostile: true, group: 'army', gun: { range: 650, cool: 2.2, speed: 300, type: 'mg', dmg: 4, elev: 1.4, spread: 0.04 } },
-        riverboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
-        fastboat: { r: 3, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
-        merchant: { r: 15, height: 5, hp: 4, points: 0, group: 'port' },
-        carrier: { r: 35, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
-        battleship: { r: 30, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
-        destroyer: { r: 15, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
-        sam_ship: { r: 15, height: 5, hp: 2, points: 320, hostile: true, group: 'port', gun: { range: 1100, cool: 3, speed: 260, type: 'flak', dmg: 14, elev: 1.5, spread: 0.03 } },
+        riverboat: { r: 6, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 520, cool: 2.4, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        fastboat: { r: 7.5, height: 2, hp: 2, points: 150, hostile: true, group: 'port', gun: { range: 560, cool: 2.0, speed: 280, type: 'cannon', dmg: 10, elev: 1.2, spread: 0.02 } },
+        merchant: { r: 39, height: 5, hp: 4, points: 0, group: 'port' },
+        carrier: { r: 99, height: 6, hp: 6, points: 800, hostile: true, group: 'port', gun: { range: 900, cool: 4, speed: 280, type: 'cannon', dmg: 12, elev: 1.0, spread: 0.02 } },
+        battleship: { r: 78, height: 6, hp: 10, points: 900, hostile: true, group: 'port', gun: { range: 1400, cool: 3, speed: 300, type: 'cannon', dmg: 25, elev: 1.2, spread: 0.02 } },
+        destroyer: { r: 45, height: 4, hp: 2, points: 300, hostile: true, group: 'port', gun: { range: 900, cool: 2, speed: 280, type: 'cannon', dmg: 12, elev: 1.2, spread: 0.02 } },
+        sam_ship: { r: 45, height: 5, hp: 2, points: 320, hostile: true, group: 'port', gun: { range: 1100, cool: 3, speed: 260, type: 'flak', dmg: 14, elev: 1.5, spread: 0.03 } },
         rival1: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
         rival2: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
         rival3: { r: 0.5, height: 0.3, hp: 1, points: 0, group: 'air' },
@@ -1441,6 +1441,29 @@ var PA;
 // changes as you fly round it. This is "sprite stacking".
 var PA;
 (function (PA) {
+    // A model on a different voxel grid, fitted to real metres (a narrower tank, a shorter truck).
+    // Each new voxel takes the first painted voxel of the old ones it covers, so thin parts survive a
+    // smaller grid; where the new grid is finer, it takes the old voxel it falls in.
+    function resampleVoxels(src, w, l, h, size) {
+        const out = new Voxels(w, l, h, size);
+        for (let z = 0; z < h; z++) {
+            const z0 = Math.floor(z * src.h / h), z1 = Math.max(z0 + 1, Math.floor((z + 1) * src.h / h));
+            for (let y = 0; y < l; y++) {
+                const y0 = Math.floor(y * src.l / l), y1 = Math.max(y0 + 1, Math.floor((y + 1) * src.l / l));
+                for (let x = 0; x < w; x++) {
+                    const x0 = Math.floor(x * src.w / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * src.w / w));
+                    let c = 0;
+                    for (let sz = z0; sz < Math.min(z1, src.h) && !c; sz++)
+                        for (let sy = y0; sy < Math.min(y1, src.l) && !c; sy++)
+                            for (let sx = x0; sx < Math.min(x1, src.w) && !c; sx++)
+                                c = src.data[(sz * src.l + sy) * src.w + sx];
+                    out.data[(z * l + y) * w + x] = c;
+                }
+            }
+        }
+        return out;
+    }
+    PA.resampleVoxels = resampleVoxels;
     class Voxels {
         // w, l, h: size in voxels. size: metres per voxel.
         constructor(w, l, h, size) {
@@ -2257,9 +2280,13 @@ var PA;
     // The big things are drawn larger: each voxel of a ship is bigger, so it keeps its voxel count.
     // The game's hit radii (world.ts) grow by the same factors. A true 150 m destroyer would need
     // a much finer model; for now it is 2.5 times the old size.
-    const SCALE_SHIP = 2.5, SCALE_HANGAR = 1.6;
+    const SCALE_HANGAR = 2.2; // a large aircraft hangar, about 45 m across
     function enlarged(build, k) {
         return () => { const v = build(); v.size *= k; return v; };
+    }
+    // A model fitted to real metres: its voxels resampled to the width, length and height asked for.
+    function fitM(build, widthM, lengthM, heightM, sizeM) {
+        return () => PA.resampleVoxels(build(), Math.round(widthM / sizeM), Math.round(lengthM / sizeM), Math.round(heightM / sizeM), sizeM);
     }
     // Every model by name. City towers and trees have several versions.
     PA.MODEL_BUILDERS = {
@@ -2272,22 +2299,22 @@ var PA;
         rival1: () => quad(20, 0.05, 0xf26b5b, 0x2f343c, 0xffd7cf, 0xc04434),
         rival2: () => quad(20, 0.05, 0x4f8fe0, 0x2f343c, 0xd3e5ff, 0x2e5d9e),
         rival3: () => quad(20, 0.05, 0xf4c84a, 0x2f343c, 0xfff1c2, 0xc9971f),
-        fighter: () => fighter(0xc4515a, 0x8e3640, 0x2f3b4a),
-        ally: () => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a),
-        jet: () => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652),
-        tank_mbt: tankMbt,
-        turret_mbt: turretMbt,
-        tank_light: tankLight,
+        fighter: enlarged(() => fighter(0xc4515a, 0x8e3640, 0x2f3b4a), 1.15), // about 15 m long, like a jet fighter
+        ally: enlarged(() => fighter(0x4f8fe0, 0x2e5d9e, 0xffd77a), 1.15),
+        jet: enlarged(() => fighter(0xc9ced3, 0x9aa1a8, 0x3a4652), 1.15),
+        tank_mbt: fitM(tankMbt, 3.7, 9.8, 2.4, 0.41), // a main battle tank: 9.8 m long, 3.7 m wide
+        turret_mbt: fitM(turretMbt, 3.4, 7.2, 1.2, 0.41),
+        tank_light: fitM(tankLight, 3.2, 6.8, 2.0, 0.4),
         turret_light: turretLight,
         samdish: samDish,
         windmill,
         wreck,
         flagpole,
-        apc,
-        truck: () => truck(0xe07b53, 0xc9b07e),
-        fuel: fuelTruck,
-        sam,
-        flak,
+        apc: fitM(apc, 2.9, 7.6, 2.3, 0.42),
+        truck: fitM(() => truck(0xe07b53, 0xc9b07e), 2.4, 8.0, 2.8, 0.4),
+        fuel: fitM(fuelTruck, 2.5, 9.0, 3.2, 0.4),
+        sam: fitM(sam, 3.2, 9.0, 3.5, 0.45),
+        flak: fitM(flak, 3.2, 6.8, 2.6, 0.45),
         farm: () => house(0xf4e7cc, 0xd65a4a),
         house1: () => house(0xe8eef2, 0x5b8fbf),
         house2: () => house(0xf6dcc4, 0x7aa86a),
@@ -2295,19 +2322,20 @@ var PA;
         city: () => tower(6, 0xe9e4da),
         city1: () => tower(8, 0xd6e1ea),
         city2: () => tower(10, 0xf0d6c6),
-        barracks,
+        barracks: fitM(barracks, 12, 30, 6, 0.6),
         hangar: enlarged(hangar, SCALE_HANGAR),
-        ship: enlarged(ship, SCALE_SHIP),
-        carrier: enlarged(carrier, SCALE_SHIP),
-        battleship: enlarged(battleship, SCALE_SHIP),
-        destroyer: enlarged(destroyer, SCALE_SHIP),
-        sam_ship: enlarged(samShip, SCALE_SHIP),
+        // The ships are fitted to real metres on a 2.5 m grid (finer than the enlarged voxels they grew from).
+        ship: fitM(ship, 17, 110, 20, 2.5), // a coastal cargo ship
+        carrier: fitM(carrier, 76, 330, 60, 2.5), // an aircraft carrier
+        battleship: fitM(battleship, 33, 260, 40, 2.5), // a battleship
+        destroyer: fitM(destroyer, 20, 150, 22, 2.5), // a destroyer
+        sam_ship: fitM(samShip, 20, 150, 22, 2.5),
         bunker,
         transformer,
         searchlight,
-        riverboat: fastBoat,
-        fastboat: fastBoat,
-        merchant: enlarged(merchant, SCALE_SHIP),
+        riverboat: fitM(fastBoat, 5, 20, 6, 0.5), // a river patrol boat
+        fastboat: fitM(fastBoat, 5, 25, 6, 0.5), // a fast boat
+        merchant: fitM(merchant, 22, 130, 25, 2.5),
         flag: flagpole,
         rail: wagon,
         tree0: () => roundTree([0x6cbf5c, 0x5aae52, 0x7fcd6a]),
@@ -2348,7 +2376,7 @@ var PA;
         kInduced: 0.03, // extra drag from lift
         clAlpha: 4.5, // lift per radian of angle of attack
         camber: 0.22, // lift with the nose exactly on the flight path (a curved wing)
-        stall: 0.28, // radians, about 16 degrees
+        stall: 0.33, // radians, about 19 degrees: a fighter wing holds more lift near its stall
         maxThrust: 12, // m/s² at full boost: about 1.2 times the weight, so a vertical climb is possible
         pitchRate: 1.4, // radians per second at full pitch stick (about 80 degrees a second)
         rollRate: 3.2, // radians per second at full roll stick (about 180 degrees a second)
@@ -2356,7 +2384,7 @@ var PA;
         controlLag: 0.1, // seconds for the sticks to reach their rate: the moves are smooth, not jerky
         bankMax: 2.6, // radians of roll at full stick, used for the drawing's tilt
         // The flight helper (a setting, on by default): what a modern jet's computer does.
-        alphaGuard: 0.2, // radians (about 11 degrees): the nose stops short of the stall angle
+        alphaGuard: 0.28, // radians (about 16 degrees): the nose stops short of the stall angle (0.33)
         cruiseSpeed: 130, // m/s, about 250 knots: the engine adds power below this
         autoGain: 0.02, // extra throttle for each m/s short of the cruise speed
         slowSpeed: 80, // m/s: slower than this in a climb, the nose eases down
@@ -2471,7 +2499,7 @@ var PA;
                     const push = this.throttle * PA.AIR.maxThrust * Math.sin(this.pitch);
                     const need = ((PA.GRAVITY_M - push) / (A.kq * v * v * cb) - A.camber) / A.clAlpha;
                     const trim = Math.max(-0.1, Math.min(0.25, need));
-                    const wantPath = Math.max(-0.1, Math.min(0.1, 0.004 * (this.holdH - this.h)));
+                    const wantPath = Math.max(-0.1, Math.min(0.1, 0.005 * (this.holdH - this.h)));
                     this.pitch += (wantPath + trim - this.pitch) * Math.min(1, dt * 1.0);
                 }
                 else {
@@ -2480,7 +2508,9 @@ var PA;
                 // Stall guard: the nose cannot be pulled (or pushed) past the guard angle. Full boost
                 // lifts the guard, so a vertical climb is possible when asked for.
                 const boost = clamp01((clamp01(pilot.throttle) - 0.7) / 0.3); // the pilot's lever, not the automatic power
-                const guard = A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
+                // In a steep dive the helper lets the nose lead the path up to the stall angle, to pull out.
+                const diving = this.engine && gamma < -0.35;
+                const guard = diving ? PA.AIR.stall - 0.02 : A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
                 const off = this.pitch - gamma;
                 if (off > guard)
                     this.pitch = gamma + guard;

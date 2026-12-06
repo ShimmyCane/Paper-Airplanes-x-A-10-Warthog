@@ -7,6 +7,28 @@
 // by the viewing angle. The stack reads as a solid 3-D object from any direction, and it
 // changes as you fly round it. This is "sprite stacking".
 namespace PA {
+  // A model on a different voxel grid, fitted to real metres (a narrower tank, a shorter truck).
+  // Each new voxel takes the first painted voxel of the old ones it covers, so thin parts survive a
+  // smaller grid; where the new grid is finer, it takes the old voxel it falls in.
+  export function resampleVoxels(src: Voxels, w: number, l: number, h: number, size: number): Voxels {
+    const out = new Voxels(w, l, h, size);
+    for (let z = 0; z < h; z++) {
+      const z0 = Math.floor(z * src.h / h), z1 = Math.max(z0 + 1, Math.floor((z + 1) * src.h / h));
+      for (let y = 0; y < l; y++) {
+        const y0 = Math.floor(y * src.l / l), y1 = Math.max(y0 + 1, Math.floor((y + 1) * src.l / l));
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.floor(x * src.w / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * src.w / w));
+          let c = 0;
+          for (let sz = z0; sz < Math.min(z1, src.h) && !c; sz++)
+            for (let sy = y0; sy < Math.min(y1, src.l) && !c; sy++)
+              for (let sx = x0; sx < Math.min(x1, src.w) && !c; sx++) c = src.data[(sz * src.l + sy) * src.w + sx];
+          out.data[(z * l + y) * w + x] = c;
+        }
+      }
+    }
+    return out;
+  }
+
   export class Voxels {
     readonly data: Uint32Array;
 
