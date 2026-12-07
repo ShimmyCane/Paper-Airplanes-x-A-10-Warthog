@@ -223,20 +223,9 @@
         <p class="hint">Lift (green), weight (blue), thrust (orange), drag (red). Longer arrow, bigger push.</p>
       </div>
       <div class="setting">
-        <label>Ground and sky detail</label>
-        <div class="seg" data-key="detail">
-          <button type="button" data-v="1">High</button>
-          <button type="button" data-v="0">Fast</button>
-        </div>
-        <p class="hint">High paints every pixel. Fast paints the ground and sky half as fine, for a higher frame rate.</p>
-      </div>
-      <div class="setting">
-        <label>Graphics</label>
-        <div class="seg" data-key="abstract">
-          <button type="button" data-v="0">Full</button>
-          <button type="button" data-v="1">Simple</button>
-        </div>
-        <p class="hint">Simple drops the cloud shadows and fine ground detail: flatter colours, a much higher frame rate.</p>
+        <label for="graphics">Graphics <span class="val" id="graphicsValue"></span></label>
+        <input class="slider" id="graphics" type="range" min="1" max="5" step="1" data-key="graphics" data-labels="Bare minimum|Low|Medium|High|High-end">
+        <p class="hint">Slide left until the flight runs smoothly on your device. Lower steps paint the ground and sky coarser; the lowest is flat with no cloud shadows.</p>
       </div>
 
       </details>
