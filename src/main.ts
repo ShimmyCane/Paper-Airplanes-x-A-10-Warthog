@@ -334,7 +334,7 @@ namespace PA {
   const IGNORE = '.actions, .stick, .throttle, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
 
   function stickCurve(v: number): number {
-    return Math.sign(v) * Math.pow(Math.abs(v), 1.6);
+    return Math.sign(v) * Math.pow(Math.abs(v), 1.25);
   }
 
   function dz(v: number): number {

@@ -28,6 +28,8 @@ namespace PA {
     maxPitch: 1.5,    // radians (about 86 degrees): the nose can go nearly straight up or down
     controlLag: 0.1,  // seconds for the sticks to reach their rate: the moves are smooth, not jerky
     bankMax: 2.6,     // radians of roll at full stick, used for the drawing's tilt
+    turnGain: 1,      // the nose turns this many times the coordinated rate for the bank: 1 is the real rate (about 1 km circle at 250 knots); raise for a quicker turn
+    fin: 2.0,         // per second: the tail's side force turns the flight path onto the nose (no sliding sideways)
     // The flight helper (a setting, on by default): what a modern jet's computer does.
     alphaGuard: 0.28, // radians (about 16 degrees): the nose stops short of the stall angle (0.33)
     cruiseSpeed: 130, // m/s, about 250 knots: the engine adds power below this
@@ -40,7 +42,7 @@ namespace PA {
   // nose back to the flight path (stability), so a paper plane glides straight on its own.
   export const PAPER = {
     kq: 0.012, cd0: 0.06, kInduced: 0.03, clAlpha: 4.5, camber: 0.22, stall: 0.26,
-    pitchRate: 1.1, rollRate: 2.0, maxPitch: 1.2, stability: 1.0, alphaGuard: 0.2,
+    pitchRate: 1.1, rollRate: 2.0, maxPitch: 1.2, stability: 1.0, alphaGuard: 0.2, fin: 0, turnGain: 1,
     slowSpeed: 38, noseDrop: 0.5, bankMax: 0.6,
     mass: 1, maxThrust: 0, controlLag: 0.1, cruiseSpeed: 0, autoGain: 0,   // no engine
   };
@@ -141,7 +143,7 @@ namespace PA {
       // The nose turns with the bank (a coordinated turn). Clamped so a bank near 90° stays finite.
       if (v > 1) {
         const t = Math.max(-5, Math.min(5, Math.tan(this.bank)));
-        this.yaw += (GRAVITY_M * t / Math.max(v, 40)) * dt;
+        this.yaw += (A.turnGain * GRAVITY_M * t / Math.max(v, 40)) * dt;
       }
 
       const f = nose(this.pitch, this.yaw, this.bank);
@@ -212,9 +214,19 @@ namespace PA {
       const ax = f[0] * thrustMag + lx * liftMag - ux0 * dragMag;
       const ay = f[1] * thrustMag + ly * liftMag - uy0 * dragMag - A.mass * GRAVITY_M;
       const az = f[2] * thrustMag + lz * liftMag - uz0 * dragMag;
-      this.VX += ax * dt;
+      // The fin: the velocity's sideways part (across the nose, level) is pulled back, so the
+      // plane goes where it points instead of sliding on.
+      let sx = 0, sz = 0;
+      if (this.engine && A.fin > 0) {
+        const hn = Math.hypot(f[0], f[2]) || 1;
+        const nx = f[0] / hn, nz = f[2] / hn;
+        const side = this.VX * nz - this.VZ * nx;   // sideways speed, + to the nose's right-hand side
+        sx = -A.fin * side * nz;
+        sz = A.fin * side * nx;
+      }
+      this.VX += (ax + sx) * dt;
       this.VY += ay * dt;
-      this.VZ += az * dt;
+      this.VZ += (az + sz) * dt;
 
       // Move along the velocity.
       this.X += this.VX * dt;
