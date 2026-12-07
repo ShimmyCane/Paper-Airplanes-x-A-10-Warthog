@@ -7,6 +7,7 @@
   --coral: #ffb3a7;
   --sun: #ffe9a8;
   --stick: min(22vw, 26vh, 260px);
+  --joy: min(33vw, 39vh, 390px);   /* the joystick: 1.5 times the drone sticks */
 }
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
@@ -222,9 +223,9 @@ body.jet .throttle { display: block; }
   position: absolute;
   left: 18px;
   bottom: calc(18px + env(safe-area-inset-bottom));
-  width: var(--stick);
+  width: var(--joy);
   aspect-ratio: 1;
-  min-width: 120px;
+  min-width: 180px;
   border: 3px solid var(--ink);
   border-radius: 50%;
   background: rgba(255, 253, 247, 0.6);
