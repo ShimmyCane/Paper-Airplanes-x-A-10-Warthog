@@ -19,11 +19,17 @@ const flat = () => 0; // no hills for the flight tests
 // Where the plane will be after the next frame: at 130 m/s it moves about 4 m a frame.
 const aheadX = (g) => g.plane.X + g.plane.vx * Math.sin(g.plane.yaw) / 30;
 const aheadZ = (g) => g.plane.Z + g.plane.vx * Math.cos(g.plane.yaw) / 30;
+// With the helper on, the stick sets the bank: how far to lean it for a bank (found by halving).
+function stickFor(p, bank) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if ((1.5 * m - 0.5 * m * m * m) * PA.AIR.bankHold < bank) lo = m; else hi = m; }
+  return lo;
+}
 const still = { pitch: 0, yaw: 0, throttle: 0 };
 
 // 1. Level flight. A simple hold-the-height controller finds the trim.
 {
-  // The pitch stick sets a rate now. With the stick centred, the helper trims the nose to hold level.
+  // With the stick centred, the helper trims the nose to hold level.
   const p = new PA.Aircraft(true);
   p.assist = true;
   p.start(0, 0, 300, 130, 0, 0, 0.4);
@@ -80,12 +86,12 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 // 6. Turning: steering right turns the heading right and moves the plane to the right (+X).
 {
   const p = new PA.Aircraft(true);
-  // The roll stick banks the plane; the nose turns with the bank, so a right bank turns right.
+  // The stick banks the plane; the tilted lift pulls it round, so a right bank turns right.
   p.assist = true;
   p.start(0, 0, 300, 130, 0, 0, 0.4);
   for (let i = 0; i < 60 * 8 && p.bank < 0.9; i++) p.step(1 / 60, { pitch: 0, yaw: 1, throttle: 0.4 }, flat);
   const bank = p.bank;
-  for (let i = 0; i < 60 * 8; i++) p.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat);
+  for (let i = 0; i < 60 * 3; i++) p.step(1 / 60, { pitch: 0, yaw: 1, throttle: 0.4 }, flat);
   check('turn: the roll stick banks the plane right', bank > 0.85, 'bank = ' + bank.toFixed(2) + ' rad');
   check('turn: a right bank turns the nose right and moves the plane to the right (+X)', p.yaw > 0.3 && p.X > 100, 'yaw = ' + p.yaw.toFixed(2) + ' rad, X = ' + p.X.toFixed(0));
 }
@@ -882,7 +888,7 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
 }
 
 // 47. The helper holds the nose: a stick held 15 % up at normal throttle never stalls, and a
-//     centred stick holds level flight. At full boost a held stick climbs steeply and stalls on purpose.
+//     centred stick holds level flight.
 {
   const hold = (stick, thr, seconds) => {
     const p = new PA.Aircraft(true);
@@ -911,10 +917,10 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   p.assist = true;
   p.start(0, 0, 300, 128, 0, 0, 1);
   // The roll stick holds the bank at 60 degrees (a bank hold, as a pilot would hold it).
-  for (let i = 0; i < 60 * 6; i++) p.step(1 / 60, { pitch: 0, yaw: Math.max(-1, Math.min(1, (1.05 - p.bank) * 3)), throttle: 1 }, flat);
+  for (let i = 0; i < 60 * 6; i++) p.step(1 / 60, { pitch: 0, yaw: stickFor(p, 1.05), throttle: 1 }, flat);
   const x0 = p.X, z0 = p.Z;
   let t = 0;
-  while (p.yaw < Math.PI / 2 && t < 60) { p.step(1 / 240, { pitch: 0, yaw: Math.max(-1, Math.min(1, (1.05 - p.bank) * 3)), throttle: 1 }, flat); t += 1 / 240; }
+  while (p.yaw < Math.PI / 2 && t < 60) { p.step(1 / 240, { pitch: 0, yaw: stickFor(p, 1.05), throttle: 1 }, flat); t += 1 / 240; }
   // The chord between the two points of a 90-degree arc is R·√2 for a circle of radius R.
   const radius = Math.hypot(p.X - x0, p.Z - z0) / Math.SQRT2;
   check('turn: at boost (250 knots), 60 degrees of bank circles about a kilometre', radius > 900 && radius < 1300, 'radius ' + radius.toFixed(0) + ' m, 90 degrees in ' + t.toFixed(1) + ' s');
@@ -1059,9 +1065,9 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   const b = new PA.Aircraft(true);
   b.assist = true;
   b.start(0, 0, 300, 130, 0, 0, 0.4);
-  for (let i = 0; i < 60 * 3; i++) b.step(1 / 60, { pitch: 0, yaw: Math.max(-1, Math.min(1, (1.05 - b.bank) * 3)), throttle: 0.4 }, flat);   // hold the bank at 60 degrees for 3 s
+  for (let i = 0; i < 60 * 3; i++) b.step(1 / 60, { pitch: 0, yaw: stickFor(b, 1.05), throttle: 0.4 }, flat);   // hold the bank at 60 degrees for 3 s
   let bLo = 1e9;
-  for (let i = 0; i < 60 * 15; i++) { b.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat); bLo = Math.min(bLo, b.h); }
+  for (let i = 0; i < 60 * 15; i++) { b.step(1 / 60, { pitch: 0, yaw: stickFor(b, 1.05), throttle: 0.4 }, flat); bLo = Math.min(bLo, b.h); }
   check('helper: a 60-degree bank holds the height (loses under 40 m in 15 s)', 300 - bLo < 40, 'lost ' + (300 - bLo).toFixed(0) + ' m');
 
   const d = new PA.Aircraft(true);
@@ -1076,6 +1082,103 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   v.start(0, 0, 300, 130, 0, 0, 1);
   for (let i = 0; i < 60 * 6; i++) v.step(1 / 60, { pitch: 1, yaw: 0, throttle: 1 }, flat);
   check('helper: full boost lets the nose go near vertical (over 75 degrees)', v.pitch > 75 / 57.3, 'pitch ' + (v.pitch * 57.3).toFixed(0) + ' deg');
+}
+
+// 51. How the controls feel (0.38), as numbers. Each one is a thing that used to go wrong.
+{
+  const D = 180 / Math.PI;
+  const fly = (help, ctl, seconds, each = () => {}, engine = true) => {
+    const p = new PA.Aircraft(engine);
+    p.assist = help;
+    p.start(0, 0, 1500, engine ? 130 : 40, 0, 0, 0.4);
+    for (let i = 0; i < seconds * 60; i++) { const t = i / 60; p.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4, ...ctl(t, p) }, flat); each(p, t); }
+    return p;
+  };
+  // Holding the stick over banks and stays there: it used to roll right over and dive in.
+  let most = 0, low = 1e9;
+  fly(true, () => ({ yaw: 1 }), 20, p => { most = Math.max(most, Math.abs(p.bank)); low = Math.min(low, p.h); });
+  check('feel: full sideways stick for 20 s never banks past 80 degrees', most * D < 80, 'most ' + (most * D).toFixed(0) + ' deg');
+  check('feel: that turn keeps its height (loses under 20 m)', 1500 - low < 20, 'lost ' + (1500 - low).toFixed(1) + ' m');
+  // Letting go levels the wings and the path, with no bounce.
+  const rel = fly(true, t => (t < 3 ? { yaw: 1 } : {}), 4.5);
+  check('feel: let go, and the wings are level within 1.5 s', Math.abs(rel.bank) * D < 3, 'bank ' + (rel.bank * D).toFixed(1) + ' deg');
+  let hi = -1e9, lo = 1e9;
+  fly(true, t => (t < 2 ? { pitch: 1 } : {}), 20, (p, t) => { if (t > 8) { hi = Math.max(hi, p.h); lo = Math.min(lo, p.h); } });
+  check('feel: after a climb it levels off and stays (within 5 m, from 6 s after letting go)', hi - lo < 5, 'range ' + (hi - lo).toFixed(1) + ' m');
+  // Pulling in a bank tightens the turn (helper off, the same bank).
+  const turned = pull => { let y0 = 0; const p = fly(false, t => (t < 0.45 ? { yaw: 1 } : { pitch: pull }), 5, (q, t) => { if (t < 1) y0 = q.yaw; }); return p.yaw - y0; };
+  const loose = turned(0), tight = turned(0.5);
+  check('feel: pulling back in a bank tightens the turn (over twice as fast)', tight > 2 * loose && loose > 0, (loose / 4 * D).toFixed(1) + ' then ' + (tight / 4 * D).toFixed(1) + ' deg/s');
+  // The nose and the path stay together, even in a full boosted pull (it used to part by 80 degrees).
+  let part = 0;
+  fly(true, () => ({ pitch: 1, throttle: 1 }), 10, p => { part = Math.max(part, Math.abs(p.alpha)); });
+  check('feel: a full pull at boost keeps the nose within 17 degrees of the path', part * D < 17, 'most ' + (part * D).toFixed(1) + ' deg');
+  // Left and right are the same.
+  const L = fly(true, t => ({ yaw: -0.6, pitch: t > 2 ? 0.5 : 0 }), 6), R = fly(true, t => ({ yaw: 0.6, pitch: t > 2 ? 0.5 : 0 }), 6);
+  check('feel: left mirrors right', Math.abs(L.X + R.X) < 1e-6 && Math.abs(L.yaw + R.yaw) < 1e-9 && L.X < 0);
+  // Any mix of stick, helper on: never stalled, never past the bank limit, no wild numbers.
+  let bad = 0, seed = 9;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (const engine of [true, false]) {
+    let c = {};
+    fly(true, t => { if (Math.round(t * 60) % 40 === 0) c = { yaw: rnd() * 1.5, pitch: rnd() * 1.5, rudder: rnd(), throttle: (rnd() + 1) / 2 }; return c; }, 300,
+      p => { if (p.stalled || Math.abs(p.bank) * D > 85 || !Number.isFinite(p.X + p.h + p.yaw) || p.speed > 400) bad++; }, engine);
+  }
+  check('feel: five minutes of random stick, helper on: no stall, no roll-over (jet and glider)', bad === 0, 'bad frames ' + bad);
+
+  // Helper off: a real stick.
+  const roll = fly(false, t => (t < 0.45 ? { yaw: 1 } : {}), 4);
+  check('stick: helper off, the bank stays when the stick is let go', roll.bank * D > 45, 'bank ' + (roll.bank * D).toFixed(0) + ' deg');
+  check('stick: helper off, the nose drops in a bank with no pull', roll.pitch < 0 && roll.vy < -5, 'vy ' + roll.vy.toFixed(1));
+  const over = []; fly(false, () => ({ yaw: 1 }), 4, p => over.push(Math.cos(p.bank)));
+  check('stick: helper off, a full roll is possible', Math.min(...over) < -0.95);
+  const rud = fly(false, () => ({ rudder: 1 }), 3);
+  check('rudder: right pedal swings the nose right, wings level', rud.yaw * D > 5 && Math.abs(rud.bank) < 0.01, 'heading ' + (rud.yaw * D).toFixed(1) + ' deg');
+}
+
+// 52. Safe flight pulls out of a full dive, even banked, with the helper on or off, and climbs over hills.
+{
+  const base = { mode: 'jet', control: 'drag', view: 'chase', difficulty: 'normal', sound: 0, forces: 0, showErrors: 0, safeFlight: 1, invincible: 0, autoReload: 1, volMusic: 0, volGun: 0, volTurn: 0, volWarn: 0, enemyWave: 0, allies: 0 };
+  for (const flightHelp of [1, 0]) {
+    let crashes = 0, low = 1e9;
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = new PA.Game({ ...base, flightHelp });
+      g.onSound = () => {};
+      g.newFlight(seed);
+      g.plane.start(seed * 1500 - 8000, 0, 500 + PA.groundAt(seed * 1500 - 8000, 0), 130, 0, seed, 0.4);
+      for (let i = 0; i < 30 * 40; i++) {
+        g.mission.targets = []; g.hull = 100;
+        g.axes = { yaw: Math.sin(i / 50 + seed), pitch: -1 };
+        g.update(1 / 30);
+        low = Math.min(low, g.plane.h - PA.groundAt(g.plane.X, g.plane.Z));
+        if (g.phase !== 'flying') { crashes++; break; }
+      }
+    }
+    check('safe flight: a stick held forward and rolling never hits the ground (helper ' + (flightHelp ? 'on' : 'off') + ')', crashes === 0, 'crashes ' + crashes + ', lowest ' + low.toFixed(1) + ' m');
+  }
+}
+
+// 53. The show rolls: a barrel roll flies a coil and a tumble spins on the spot; both come out as they went in.
+{
+  const roll = (kind, dir, bank = 0) => {
+    const make = () => { const p = new PA.Aircraft(true); p.assist = bank === 0; p.start(0, 0, 500, 130, 0, 0, 0.4); p.bank = bank; return p; };
+    const p = make(), plain = make();
+    const started = p.startTrick(kind, dir), again = p.startTrick(kind, dir);
+    let top = 0, turn = 0, atTop = 0;
+    for (let i = 0; i < 60 * 5; i++) {
+      for (const q of [p, plain]) q.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat);
+      turn = Math.max(turn, Math.abs(p.spin));
+      if (p.h - plain.h > top) { top = p.h - plain.h; atTop = p.spin; }
+    }
+    return { started, again, top, turn, atTop, dh: p.h - plain.h, dx: p.X - plain.X, bank: p.bank - plain.bank, over: p.trick === null && p.spin === 0 };
+  };
+  const b = roll('barrel', 1), l = roll('barrel', -1), s = roll('side', 1), k = roll('side', -1, 0.8);
+  check('barrel roll: one full turn, then it is over', b.started && b.turn > 6 && b.over && Math.abs(b.bank) < 1e-9);
+  check('barrel roll: upside down at the top of the coil', b.top > 12 && Math.abs(b.atTop - Math.PI) < 0.1, 'height ' + b.top.toFixed(1) + ' m');
+  check('barrel roll: back to the same height, moved to the side it rolled', Math.abs(b.dh) < 0.5 && b.dx > 20 && l.dx < -20, 'height ' + b.dh.toFixed(2) + ' m, side ' + b.dx.toFixed(0) + ' m');
+  check('tumble: one full turn, and the path does not change', s.turn > 6 && s.over && Math.abs(s.dx) < 1e-6 && Math.abs(s.dh) < 1e-6);
+  check('tumble: from a bank it comes back to the same bank', k.over && Math.abs(k.bank) < 1e-9);
+  check('show rolls: a second press during a roll does nothing', b.again === false);
 }
 
 console.log(failures === 0 ? '\nAll flight checks passed.' : '\n' + failures + ' check(s) failed.');

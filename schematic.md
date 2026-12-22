@@ -140,3 +140,12 @@ Flight: plane (A-10 jet / paper glider), steering (drag / joystick), new flight.
 - **Weapons** (`Gun` in `src/world.ts`): `type` (mg, flak, cannon, sam), `dmg`, `elev` (highest aim), `spread`. `Game.fireAt` leads the plane, scatters by `spread`, and flashes at the gun; SAMs call `launchEnemyMissile` (with `src`). Missiles do `MISSILE_DAMAGE` (45).
 - **Red arrow:** `Game.tagArrow` (bearing from the nose), from a half-second history (`TAG_ARROW_DELAY`); drawn in `warnRing`.
 - **Drone flight** (`src/drone.ts`): `Drone extends Aircraft`; `DRONES` holds the four kinds; `sticksFrom` maps two pads to throttle, yaw, pitch and roll for Mode 2, 1 and 3. The race (`Game.race`, `Game.rivals`, `droneCourse()` in `world.ts`): 14 gates with a heading, two laps, gates in order, crash penalty 3 s. Camera: `DRONE_VIEWS` in `render.ts` (chase 5.5 m back, top-down, FPV with a gimbal or a fixed camera). Models `drone_*` and `rival1-3` in `models.ts`.
+
+## Flight controls (0.38), replaces "Controls" and "The flight model" above
+
+- **One rule:** the stick asks the wing for lift, the lift bends the flight path, the nose follows the path. In `Aircraft.step`, the angle of attack is set against the path in the plane's own frame, so a pull in a bank tightens the turn.
+- **Helper on:** sideways = bank (75° at full), up/down = climb or dive, let go = level. The bank is limited to what the wing can carry level at that speed. **Helper off:** sideways = rate of roll, lift only carries the weight until you pull, full pull stalls, rudder.
+- **Input** (`src/main.ts`): the touch stick is centred where the finger lands and trails it past the edge; the fixed stick and keys feed the same `axesFromLean`. The shape of the response is in `flight.ts` only.
+- **Safe flight** (`applyFloor`): checks the path ahead (3 s, longer in a dive), levels the wings, then pulls.
+- **Limit:** the path stops at 80° up or down, since the camera cannot go over the top.
+- **Show rolls** (`TRICKS`, `Aircraft.startTrick`): added on top of the normal flight (`spin`, `swingX`, `swingH`), so the plane comes out as it went in. Drawn with the model rolled in 24 baked steps (`rollVoxels`, `plane@N` in `model()`), since turning the picture never shows the belly.

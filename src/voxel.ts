@@ -152,6 +152,27 @@ namespace PA {
     }
   }
 
+  // The model rolled about its own length (radians, + = right side down), as a new grid. Stacked from
+  // the bottom up like any other, it shows its real side and belly, which turning the picture cannot.
+  // The axis is at height axisZ in the old grid, and in the middle of the new one.
+  export function rollVoxels(src: Voxels, angle: number, axisZ: number): Voxels {
+    const r = Math.ceil(Math.hypot(src.w / 2, Math.max(axisZ, src.h - axisZ)));
+    const out = new Voxels(2 * r, src.l, 2 * r, src.size);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (let z = 0; z < out.h; z++) {
+      for (let x = 0; x < out.w; x++) {
+        const dx = x + 0.5 - r, dz = z + 0.5 - r;
+        const sx = Math.floor(dx * c - dz * s + src.w / 2), sz = Math.floor(dx * s + dz * c + axisZ);
+        if (sx < 0 || sz < 0 || sx >= src.w || sz >= src.h) continue;
+        for (let y = 0; y < src.l; y++) {
+          const v = src.get(sx, y, sz);
+          if (v) out.set(x, y, z, v & 0xffffff);
+        }
+      }
+    }
+    return out;
+  }
+
   // A baked model: one image per layer, ready to stack.
   export interface Model {
     w: number;

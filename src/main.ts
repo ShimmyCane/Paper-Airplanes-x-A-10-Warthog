@@ -1,9 +1,9 @@
-// Boot: the page, the controls (drag or joystick, action buttons), the fading
+// Boot: the page, the controls (touch stick, fixed stick, rudder, throttle, keys, action buttons), the fading
 // settings gear, the HUD, the settings drawer, opt-in errors, and the frame loop.
 namespace PA {
   const SETTINGS_KEY = 'pa_warthog.settings';
   const DEFAULTS: Settings = {
-    mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
+    mode: 'glider', control: 'drag', pullBack: 1, view: 'chase', difficulty: 'felix', sound: 1,
     volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
     forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, graphics: 3, autoReload: 1,
     enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
@@ -12,6 +12,9 @@ namespace PA {
   const VIEW_ORDER: View[] = ['chase', 'top', 'cockpit'];
   const TUTORIAL_KEY = 'pa_warthog.tutorialSeen';
   const DEAD = 0.06;          // a small dead zone around the centre
+  const STICK_REACH = 1.25;   // the fixed stick is at full travel at 80% of its radius
+  const KEY_PRESS = 3.5;      // how fast a held key moves the stick, in full travels per second
+  const KEY_RELEASE = 7;
   const GEAR_SECONDS = 2000;  // the settings gear fades after this long untouched
 
   const $ = <T extends HTMLElement>(id: string): T => {
@@ -54,8 +57,9 @@ namespace PA {
   sound.enabled = settings.sound === 1;
   let game: Game;
 
-  // Input sources. The one in use wins: drag, then joystick, then keys.
-  const keys = { up: false, down: false, left: false, right: false };
+  // Input sources. The one in use wins: the touch stick, then the fixed stick, then the keys.
+  const keys = { up: false, down: false, left: false, right: false, rudderL: false, rudderR: false };
+  let pedal = 0;             // the on-screen rudder, -1 … 1
   let dragAxes: Axes | null = null;
   let stickAxes: Axes | null = null;
   let dragId = -1;
@@ -248,12 +252,7 @@ namespace PA {
     if (key === 'mode' || key === 'droneKind') restart();
     // The ring settings rebuild the same flight (same seed, score and supplies kept), so they show at once.
     if ((key === 'ringSize' || key === 'ringHeight') && game.settings.mode === 'jet') game.newFlight(game.seed, true, false);
-    if (key === 'control') {
-      dragAxes = null;
-      stickAxes = null;
-      dragId = -1;
-      stickId = -1;
-    }
+    if (key === 'control' || key === 'pullBack' || key === 'flightHelp') releaseSticks();
   }
 
   function restart(): void {
@@ -285,39 +284,47 @@ namespace PA {
     KeyM: 'missile',
     KeyC: 'chaff',
     KeyV: 'view',
+    KeyB: 'barrel', KeyT: 'side',
+    KeyQ: 'rudderL', KeyE: 'rudderR',
     KeyR: 'thrUp', KeyF: 'thrDown',
   };
+
+  // Typing in a box (a note, the sign-in) is not flying.
+  function typing(e: Event): boolean {
+    return e.target instanceof Element && !!e.target.closest('textarea, input:not([type="range"]):not([type="checkbox"])');
+  }
 
   function bindKeys(): void {
     window.addEventListener('keydown', e => {
       const k = keyMap[e.code];
-      if (!k) return;
+      if (!k || typing(e)) return;
       e.preventDefault();
       if (k === 'view') {
         cycleView();
       } else if (k === 'thrUp' || k === 'thrDown') {
         setThrottle(game.throttleSet + (k === 'thrUp' ? 0.1 : -0.1));
+      } else if (k === 'barrel' || k === 'side') {
+        if (!e.repeat) game.trick(k);
       } else if (k === 'chaff') {
         if (!e.repeat) game.fireChaff();
       } else if (k === 'fire' || k === 'boost' || k === 'missile') {
         sound.unlock();
         game.held[k] = true;
       } else {
-        keys[k as 'up' | 'down' | 'left' | 'right'] = true;
+        keys[k as keyof typeof keys] = true;
       }
     });
     window.addEventListener('keyup', e => {
       const k = keyMap[e.code];
       if (!k) return;
       if (k === 'fire' || k === 'boost' || k === 'missile') game.held[k] = false;
-      else if (k === 'thrUp' || k === 'thrDown' || k === 'view' || k === 'chaff') return;
-      else keys[k as 'up' | 'down' | 'left' | 'right'] = false;
+      else if (k === 'thrUp' || k === 'thrDown' || k === 'view' || k === 'chaff' || k === 'barrel' || k === 'side') return;
+      else keys[k as keyof typeof keys] = false;
     });
     window.addEventListener('blur', () => {
-      keys.up = keys.down = keys.left = keys.right = false;
+      keys.up = keys.down = keys.left = keys.right = keys.rudderL = keys.rudderR = false;
       game.held.fire = game.held.boost = game.held.missile = false;
-      dragAxes = null;
-      stickAxes = null;
+      releaseSticks();
     });
   }
 
@@ -329,65 +336,94 @@ namespace PA {
     renderSettings();
   }
 
-  // ---- Drag relative to the centre of the screen ------------------------
+  const IGNORE = '.actions, .tricks, .stick, .throttle, .rudder, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
 
-  const IGNORE = '.actions, .stick, .throttle, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
-
-  function stickCurve(v: number): number {
-    return Math.sign(v) * Math.pow(Math.abs(v), 1.25);
-  }
-
+  // The dead zone around the centre, for the drone's pads.
   function dz(v: number): number {
     if (Math.abs(v) < DEAD) return 0;
     return Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD);
   }
 
-  function axesFromPoint(x: number, y: number): Axes {
-    const nx = Math.max(-1, Math.min(1, (x - window.innerWidth / 2) / (window.innerWidth / 2)));
-    const ny = Math.max(-1, Math.min(1, (y - window.innerHeight / 2) / (window.innerHeight / 2)));
-    return { yaw: dz(nx), pitch: dz(-ny) };
+  // The stick's lean (-1 … 1 each way, + right and + down the screen) as what the plane is asked to do.
+  // How the bank answers the stick is shaped in one place, flight.ts, not here.
+  function axesFromLean(dx: number, dy: number): Axes {
+    const reach = (v: number) => dz(Math.max(-1, Math.min(1, v)));
+    return { yaw: reach(dx), pitch: reach(settings.pullBack === 1 ? dy : -dy) };
   }
+
+  // ---- Touch stick: it appears under the finger, anywhere on the view -----
+  // Where the finger lands is the centre, so a touch never jerks the plane. Past the edge the
+  // centre trails along behind the finger, so turning back answers at once.
 
   function bindDrag(): void {
     const play = $('play');
+    const ring = $('float');
+    const knob = $('floatKnob');
+    let ox = 0, oy = 0;
+    const radius = () => Math.max(56, Math.min(120, Math.min(window.innerWidth, window.innerHeight) * 0.16));
+    const move = (e: PointerEvent) => {
+      const r = radius();
+      ox = Math.max(e.clientX - r, Math.min(e.clientX + r, ox));
+      oy = Math.max(e.clientY - r, Math.min(e.clientY + r, oy));
+      const dx = e.clientX - ox, dy = e.clientY - oy;
+      dragAxes = axesFromLean(dx / r, dy / r);
+      ring.style.width = ring.style.height = 2 * r + 'px';
+      ring.style.transform = `translate(${ox - r}px, ${oy - r}px)`;
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    };
     play.addEventListener('pointerdown', e => {
-      if (settings.control !== 'drag' || settings.mode === 'drone') return;
+      if (settings.control !== 'drag' || settings.mode === 'drone' || dragId !== -1) return;
       if ((e.target as Element).closest(IGNORE)) return;
       sound.unlock();
       dragId = e.pointerId;
       capture(play, e.pointerId);
-      dragAxes = axesFromPoint(e.clientX, e.clientY);
+      ox = e.clientX;
+      oy = e.clientY;
+      move(e);
+      ring.hidden = false;
     });
     play.addEventListener('pointermove', e => {
-      if (e.pointerId === dragId) dragAxes = axesFromPoint(e.clientX, e.clientY);
+      if (e.pointerId === dragId) move(e);
     });
     const end = (e: PointerEvent) => {
-      if (e.pointerId === dragId) {
-        dragId = -1;
-        dragAxes = null;
-      }
+      if (e.pointerId !== dragId) return;
+      dragId = -1;
+      dragAxes = null;
+      ring.hidden = true;
     };
     play.addEventListener('pointerup', end);
     play.addEventListener('pointercancel', end);
   }
 
-  // ---- Joystick (lower left) --------------------------------------------
+  // Lets go of every stick and pedal (finger up, a new steering setting, or the window losing focus).
+  function releaseSticks(): void {
+    dragAxes = null;
+    stickAxes = null;
+    dragId = -1;
+    stickId = -1;
+    pedal = 0;
+    $('float').hidden = true;
+    $('knob').style.transform = '';
+    $('rudderKnob').style.transform = '';
+  }
+
+  // ---- Fixed stick (lower left) -----------------------------------------
 
   function bindStick(): void {
     const stick = $('stick');
     const knob = $('knob');
     const move = (e: PointerEvent) => {
       const r = stick.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const radius = r.width / 2;
-      let dx = (e.clientX - cx) / radius, dy = (e.clientY - cy) / radius;
+      let dx = (e.clientX - r.left - radius) / radius, dy = (e.clientY - r.top - radius) / radius;
       const len = Math.hypot(dx, dy);
       if (len > 1) { dx /= len; dy /= len; }
       knob.style.transform = `translate(${dx * radius * 0.6}px, ${dy * radius * 0.6}px)`;
-      // The joystick has a curve: small moves are gentle, a full push is still full.
-      stickAxes = { yaw: stickCurve(dz(dx)), pitch: stickCurve(dz(-dy)) };
+      // Full travel a little inside the rim, so a corner gives nearly full bank and full pull together.
+      stickAxes = axesFromLean(dx * STICK_REACH, dy * STICK_REACH);
     };
     stick.addEventListener('pointerdown', e => {
+      if (stickId !== -1) return;
       sound.unlock();
       stickId = e.pointerId;
       capture(stick, e.pointerId);
@@ -404,6 +440,36 @@ namespace PA {
     };
     stick.addEventListener('pointerup', end);
     stick.addEventListener('pointercancel', end);
+  }
+
+  // ---- Rudder pedals (jet with the flight helper off; Q and E on a keyboard) ---
+
+  function bindRudder(): void {
+    const bar = $('rudder');
+    const knob = $('rudderKnob');
+    let id = -1;
+    const move = (e: PointerEvent) => {
+      const r = bar.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2)));
+      pedal = dz(x);
+      knob.style.transform = `translateX(${x * r.width * 0.36}px)`;
+    };
+    bar.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      sound.unlock();
+      id = e.pointerId;
+      capture(bar, e.pointerId);
+      move(e);
+    });
+    bar.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      pedal = 0;
+      knob.style.transform = '';
+    };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
   }
 
   // ---- Throttle lever (jet with the flight helper off) -------------------
@@ -461,6 +527,17 @@ namespace PA {
       b.addEventListener('pointerup', release);
       b.addEventListener('pointercancel', release);
       b.addEventListener('lostpointercapture', release);
+    });
+  }
+
+  // The show rolls (lower right, above the throttle): one press, one roll.
+  function bindTricks(): void {
+    document.querySelectorAll<HTMLButtonElement>('.tricks button').forEach(b => {
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        sound.unlock();
+        game.trick(b.dataset.trick as TrickKind);
+      });
     });
   }
 
@@ -618,7 +695,7 @@ namespace PA {
     if (g.missionSpec.goal === 'rings') return 'Fly through the lit ring. Hold height and line up.';
     if (g.race && !g.race.finished) return 'Race: keep the lit gate in the middle of the screen.';
     if (p.vy < -2 && p.h - groundAt(p.X, p.Z) < 25) return 'Losing height: nose up or hold BOOST.';
-    return 'Drag from the middle to steer. FIRE the gun, MISSILE for a target ahead.';
+    return settings.flightHelp === 1 ? 'Lean left or right to turn. Let go and the plane levels itself.' : 'Roll, then pull to turn. Roll back to straighten up.';
   }
 
   function overlay(): void {
@@ -837,12 +914,20 @@ namespace PA {
 
   // ---- Frame loop -------------------------------------------------------
 
-  function resolveAxes(): Axes {
-    if (dragAxes) return dragAxes;
-    if (stickAxes) return stickAxes;
-    const yaw = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const pitch = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-    return { yaw, pitch };
+  // A key is all or nothing, so the keyboard's stick moves over a short time instead of jumping:
+  // a tap is a nudge, a hold is full travel. Letting go is quicker.
+  const keyStick = { x: 0, y: 0, r: 0 };
+  function easeKey(now: number, want: number, dt: number): number {
+    const step = (want === 0 || want * now < 0 ? KEY_RELEASE : KEY_PRESS) * dt;
+    return now + Math.max(-step, Math.min(step, want - now));
+  }
+
+  function resolveAxes(dt: number): Axes {
+    keyStick.x = easeKey(keyStick.x, (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dt);
+    keyStick.y = easeKey(keyStick.y, (keys.down ? 1 : 0) - (keys.up ? 1 : 0), dt);
+    keyStick.r = easeKey(keyStick.r, (keys.rudderR ? 1 : 0) - (keys.rudderL ? 1 : 0), dt);
+    const stick = dragAxes || stickAxes || { yaw: keyStick.x, pitch: settings.pullBack === 1 ? keyStick.y : -keyStick.y };
+    return { ...stick, rudder: pedal || keyStick.r };
   }
 
   let last = 0;
@@ -866,7 +951,7 @@ namespace PA {
     const dt = last ? (now - last) / 1000 : 0;
     last = now;
     try {
-      game.axes = resolveAxes();
+      game.axes = resolveAxes(dt);
       if (settings.mode === 'drone') game.pads = resolvePads(dt);
       game.update(dt);
       const ctx = $<HTMLCanvasElement>('view').getContext('2d');
@@ -874,7 +959,7 @@ namespace PA {
       shakeView(game);
       const rc = $<HTMLCanvasElement>('radar').getContext('2d');
       if (rc) radar(rc, game, 150);
-      sound.setFlight(game.held.boost, game.phase === 'flying' && game.settings.mode === 'jet', Math.abs(game.axes.yaw));
+      sound.setFlight(game.held.boost, game.phase === 'flying' && game.settings.mode === 'jet', (game.plane.load - 1) / 4);
       hudTimer += dt;
       if (hudTimer > 0.1) {
         hudTimer = 0;
@@ -930,9 +1015,11 @@ namespace PA {
     showTutorial();
     bindDrag();
     bindStick();
+    bindRudder();
     bindThrottle();
     bindPads();
     bindActions();
+    bindTricks();
     bindGear();
     bindNotes();
     renderErrors();

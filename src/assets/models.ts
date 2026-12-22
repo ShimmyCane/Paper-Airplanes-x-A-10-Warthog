@@ -564,11 +564,19 @@ namespace PA {
     tree4: bush,
   };
 
+  // A show roll is baked in this many steps round the circle; the drawing turns the small rest.
+  export const ROLL_STEPS = 24;
+  export const ROLL_AXIS = 4.2;   // the roll axis: voxels above the plane's lowest layer, through the fuselage
   const baked: { [name: string]: Model } = {};
 
   // The baked model by name (built and baked the first time it is asked for).
   export function model(name: string): Model {
-    if (!baked[name]) baked[name] = bake(MODEL_BUILDERS[name]());
+    if (!baked[name]) {
+      // "plane@7": the plane rolled 7 steps round its own nose (for the show rolls).
+      const [base, step] = name.split('@');
+      const v = MODEL_BUILDERS[base]();
+      baked[name] = bake(step ? rollVoxels(v, (Number(step) / ROLL_STEPS) * 2 * Math.PI, ROLL_AXIS) : v);
+    }
     return baked[name];
   }
 }

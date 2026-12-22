@@ -12,6 +12,7 @@ namespace PA {
   export interface Settings {
     mode: Mode;
     control: Control;
+    pullBack: number;     // 1 = pull the stick back (down) to climb, as in a real plane; 0 = push up to climb
     view: View;
     difficulty: Difficulty;
     sound: number;
@@ -20,7 +21,7 @@ namespace PA {
     volTurn: number;
     volWarn: number;
     forces: number;
-    flightHelp: number;   // 1 = the flight helper: stall guard and automatic speed
+    flightHelp: number;   // 1 = the flight helper: the plane levels itself, never stalls, and keeps its speed
     safeFlight: number;   // 1 = a floor above the ground: the plane levels out and pulls up
     invincible: number;   // 1 = hits do no harm (the damage still shows)
     graphics: number;     // graphics level 1-5 (bare minimum to high-end): how finely the ground and sky are painted, and whether they are flat
@@ -79,8 +80,9 @@ namespace PA {
   }
 
   export interface Axes {
-    yaw: number;      // -1 left … +1 right
-    pitch: number;    // -1 down … +1 up
+    yaw: number;      // the stick sideways: -1 left … +1 right
+    pitch: number;    // -1 dive … +1 climb
+    rudder?: number;  // the pedals: -1 left … +1 right
   }
 
   // A homing missile. The player's ones home on a target; an enemy's on the plane (or a chaff decoy).
@@ -186,12 +188,16 @@ namespace PA {
   const ENEMY_MISSILE_RANGE = 1000;
   const ENEMY_MISSILE_COOL = 7;
   const BREAK_TURN = 0.6;                // a yaw this hard, held this long, breaks the enemy's lock
+  const BREAK_LOAD = 2.5;                // or this many g, in a bank
   const BREAK_TIME = 0.6;
   const TAG_ARROW_DELAY = 0.5;           // seconds the red arrow to the launcher lags behind
   const CHAFF_LIFE = 4;
   const CHAFF_DECOY_RANGE = 320;
   const FLOOR = 30;
   const FLOOR_MIN = 8;
+  const PATH_CLEAR = 18;                 // metres the path ahead must stay above the ground
+  const LOOK_AHEAD = 3;                  // seconds of path checked in level flight (hills)
+  const PULL_OUT = 34;                   // m/s²: the pull the floor counts on (about 3.5 g)
   const AIR_RANGE = 900;
   const GROUND_RANGE = 700;
   const FIGHTER_SPEED = 120;
@@ -434,6 +440,7 @@ namespace PA {
         pitch: clamp(this.axes.pitch),
         yaw: clamp(this.axes.yaw),
         throttle: jet ? (this.held.boost ? 1 : this.throttleSet) : 0,
+        rudder: jet ? clamp(this.axes.rudder ?? 0) : 0,
       };
       this.plane.assist = this.settings.flightHelp === 1;
       this.floorActive = false;
@@ -645,15 +652,33 @@ namespace PA {
       race.place = ahead + 1;
     }
 
+    // A show roll (the BARREL ROLL and TUMBLE buttons): it goes the way the stick leans, or right.
+    trick(kind: TrickKind): void {
+      if (this.phase === 'flying' && !this.paused && this.settings.mode === 'jet') this.plane.startTrick(kind, this.axes.yaw);
+    }
+
     private applyFloor(pilot: Pilot): void {
       const p = this.plane;
       const agl = p.h - groundAt(p.X, p.Z);
-      if (agl < FLOOR && p.vy < 0) {
-        this.floorActive = true;
-        const strength = Math.min(1, (FLOOR - agl) / (FLOOR - FLOOR_MIN));
-        pilot.pitch = Math.max(pilot.pitch, 0.35 + 0.65 * strength);
-        if (agl < FLOOR_MIN) p.vy = Math.max(p.vy, 0);
+      let strength = agl < FLOOR && p.vy < 0 ? 0.35 + 0.65 * Math.min(1, (FLOOR - agl) / (FLOOR - FLOOR_MIN)) : 0;
+      // Look along the flight path, as far ahead as the pull-out takes: a dive needs an early start,
+      // and so does a hill in the way.
+      const steep = Math.max(0, -Math.atan2(p.vy, Math.max(1, p.vx)));
+      const look = Math.max(LOOK_AHEAD, 1 + steep * p.speed / PULL_OUT);
+      const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+      for (let i = 1; i <= 5; i++) {
+        const t = (look * i) / 5;
+        const clear = p.h + p.vy * t - groundAt(p.X + p.vx * sinY * t, p.Z + p.vx * cosY * t);
+        if (clear < PATH_CLEAR) strength = Math.max(strength, Math.min(1, 0.4 + (PATH_CLEAR - clear) / 40));
       }
+      if (strength <= 0) return;
+      this.floorActive = true;
+      // Wings level first, then up: a pull in a steep bank only turns.
+      p.assist = true;
+      pilot.yaw *= 1 - strength;
+      pilot.rudder = 0;
+      pilot.pitch = Math.max(pilot.pitch, strength);
+      if (agl < FLOOR_MIN) p.vy = Math.max(p.vy, 0);
     }
 
     // Downed (normal mode): the plane blinks once, then carries on with full health.
@@ -1232,7 +1257,9 @@ namespace PA {
         active = true;
         nearest = Math.min(nearest, Math.hypot(m.X - p.X, m.h - p.h, m.Z - p.Z));
       }
-      if (active && Math.abs(this.axes.yaw) > BREAK_TURN) {
+      // A hard turn is the stick well over, or a real pull in a steep bank.
+      const hard = Math.abs(this.axes.yaw) > BREAK_TURN || (p.load > BREAK_LOAD && Math.abs(Math.sin(p.bank)) > 0.6);
+      if (active && hard) {
         this.breakTimer += dt;
         if (this.breakTimer > BREAK_TIME) {
           for (const m of this.missiles) if (m.enemy) m.broken = true;
