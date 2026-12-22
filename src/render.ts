@@ -881,8 +881,8 @@ namespace PA {
       if ((t.kind === 'flak' || t.kind === 'sam') && Math.hypot(p.X - t.X, p.Z - t.Z) < 900) yaw = Math.atan2(p.X - t.X, p.Z - t.Z);
       add(modelOf(t), t.X, altOf(t), t.Z, yaw, t.h !== undefined, t);
     }
-    for (const w of g.wrecks) add('wreck', w.X, 0, w.Z, w.X * 0.37, false, undefined, w.age);
-    for (const b of g.bases) add('flagpole', b.X, 0, b.Z, 0, false);
+    for (const w of g.wrecks) add('wreck', w.X, groundAt(w.X, w.Z), w.Z, w.X * 0.37, false, undefined, w.age);
+    for (const b of g.bases) add('flagpole', b.X, groundAt(b.X, b.Z), b.Z, 0, false);
     const CELL = 40;
     const ci = Math.floor(c.px / CELL), cj = Math.floor(c.pz / CELL);
     for (let i = ci - TREE_RANGE; i <= ci + TREE_RANGE; i++) {
@@ -897,25 +897,25 @@ namespace PA {
             if (!isForest(X, Z)) continue;
             const v = cellNoise(i, j, 53 + k);
             const name = v < 0.5 ? 'tree0' : v < 0.75 ? 'tree1' : v < 0.85 ? 'tree2' : v < 0.93 ? 'tree3' : 'tree4';
-            add(name, X, 0, Z, v * 6.28, false);
+            add(name, X, groundAt(X, Z), Z, v * 6.28, false);
           }
         } else if (biome === 'town' && cellNoise(i, j, 61) < 0.45) {
           const v = cellNoise(i, j, 67);
           const name = v < 0.4 ? 'house1' : v < 0.7 ? 'house2' : v < 0.85 ? 'city1' : 'city';
-          add(name, cx + 4, 0, cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
+          add(name, cx + 4, groundAt(cx + 4, cz + 4), cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
         } else if (biome === 'farm' && cellNoise(i, j, 97) < 0.1) {
           // A village: three or four houses close together, each turned a little differently.
           for (let k = 0; k < 4; k++) {
             if (k === 3 && cellNoise(i, j, 127) < 0.5) break;
             const hx = cx + (cellNoise(i, j, 101 + k) - 0.5) * 26, hz = cz + (cellNoise(i, j, 117 + k) - 0.5) * 26;
-            add(cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, 0, hz, cellNoise(i, j, 137 + k) * 6.28, false);
+            add(cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, groundAt(hx, hz), hz, cellNoise(i, j, 137 + k) * 6.28, false);
           }
         } else if (biome === 'farm' && cellNoise(i, j, 89) < 0.035) {
-          add('windmill', cx - 6, 0, cz + 3, cellNoise(i, j, 91) * 6.28, false);
+          add('windmill', cx - 6, groundAt(cx - 6, cz + 3), cz + 3, cellNoise(i, j, 91) * 6.28, false);
         } else if (biome === 'farm' && cellNoise(i, j, 71) < 0.05) {
-          add(cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, 0, cz, cellNoise(i, j, 79) * 6.28, false);
+          add(cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, groundAt(cx, cz), cz, cellNoise(i, j, 79) * 6.28, false);
         } else if ((biome === 'army' || biome === 'farm') && cellNoise(i, j, 83) < 0.08) {
-          add('tree4', cx + 7, 0, cz - 5, 0, false);
+          add('tree4', cx + 7, groundAt(cx + 7, cz - 5), cz - 5, 0, false);
         }
       }
     }
@@ -941,14 +941,18 @@ namespace PA {
   function drawShadow(ctx: CanvasRenderingContext2D, c: Cam, name: string, X: number, base: number, Z: number, yaw: number): void {
     if (!shadowsOn) return;
     const m = model(name);
-    const lift = base + m.h * m.size * OBJECT_SCALE * 0.35;
+    // Height above the ground under the object, not above sea level: a hill lifts the object, not its shadow.
+    const above = Math.max(0, base - groundAt(X, Z));
+    const lift = above + m.h * m.size * OBJECT_SCALE * 0.35;
     const sx = X + SHADOW_X * lift, sz = Z + SHADOW_Z * lift;
-    const pose = poseOf(c, m, sx, 0, sz, yaw);
+    // The shadow lies on the ground where it falls, which may be higher or lower than the object's.
+    const gs = groundAt(sx, sz);
+    const pose = poseOf(c, m, sx, gs, sz, yaw);
     if (!pose) return;
-    pose.elev = Math.atan2(c.py, Math.hypot(sx - c.px, sz - c.pz));
+    pose.elev = Math.atan2(c.py - gs, Math.hypot(sx - c.px, sz - c.pz));
     const flat: Model = { w: m.w, l: m.l, h: 1, size: m.size, slices: [silhouette(name)], top: 0, avg: 'rgba(24,30,46,0.3)' };
     const zc = (FOCAL * m.size * OBJECT_SCALE) / Math.max(0.001, pose.px);
-    ctx.globalAlpha = (base > 2 ? 0.16 : 0.26) * fogAlpha(zc);
+    ctx.globalAlpha = (above > 2 ? 0.16 : 0.26) * fogAlpha(zc);
     drawModel(ctx, flat, pose);
     ctx.globalAlpha = 1;
   }
