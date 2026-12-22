@@ -51,7 +51,7 @@ canvas {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  max-width: calc(50% - 170px); /* wraps before the readout in the middle */
+  max-width: calc(50% - 200px); /* wraps before the readout in the middle, and clear of the hull */
 }
 .pill {
   background: var(--card);
@@ -73,13 +73,16 @@ canvas {
   overflow: hidden;
   box-shadow: 0 3px 0 var(--ink);
 }
+/* The bar is one colour, chosen by how much hull is left (set in the frame loop). */
 #hull {
   display: block;
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #7bd389, #ffe08a 60%, #ff9e8a);
-  transition: width 0.3s ease;
+  background: #7bd389;
+  transition: width 0.3s ease, background-color 0.3s ease;
 }
+#hull.mid { background: #ffe08a; }
+#hull.low { background: #ff9e8a; }
 
 /* Top centre: speed, height, angle, and one plain message. */
 .readout {
@@ -449,24 +452,18 @@ body.glider .drawer { top: auto; bottom: 100px; max-height: 70vh; }
   .gear, .drawer, .errorsPanel { display: none !important; }
 }
 
-/* Phones: keep only the hull bar at the top left, so the speed readout and the message stay clear. */
-@media (max-width: 600px) {
-  .hud .pill { display: none; }
-  .msg { font-size: 13px; top: 46px; }
-}
-
 /* Radar: a circle under the messages, top left, turned to the heading. */
 .radar {
   position: absolute;
   left: 14px;
-  top: 104px;
+  top: 128px;
   width: 150px;
   height: 150px;
   border-radius: 50%;
   pointer-events: none;
 }
 @media (max-width: 600px) {
-  .radar { width: 110px; height: 110px; top: 92px; }
+  .radar { width: 110px; height: 110px; top: 180px; }
 }
 
 /* Family sign-in fields and status. */
@@ -562,14 +559,19 @@ textarea.field { resize: vertical; font-size: 15px; }
 
 .objective:empty { display: none; }
 
-/* End mission: a small button under the objective line, to go on to the next mission. */
+/* The clock sits left of the gear (68 px, 18 px from the edge), with a gap. It may wrap onto two lines. */
 .sunPill {
   position: absolute;
   top: 12px;
-  right: 64px;
+  right: 96px;
+  max-width: 170px;
   font-size: 14px;
+  white-space: normal;
+  text-align: right;
+  border-radius: 16px;
 }
 
+/* End mission: a small button under the objective line, to go on to the next mission. */
 .endMission {
   position: absolute;
   left: 50%;
@@ -638,12 +640,60 @@ body.drone .drawer { top: 92px; bottom: auto; }
 .questions { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
 .questions li { margin: 4px 0; }
 
+/* Phones (upright, 600 px wide or less): keep only the hull bar at the top left. The clock goes under the speed
+   readout on the right; the message, objective, TAGGED and End mission stack down the middle, clear of the radar.
+   These sit at the end of the file so they win over the base rules above. */
+@media (max-width: 600px) {
+  .hud { max-width: none; }
+  .hud .pill { display: none; }
+  .hullWrap { width: 76px; }
+  .msg { font-size: 13px; top: 68px; }
+  .sunPill { top: 40px; right: 96px; max-width: none; white-space: nowrap; font-size: 12px; }
+  .objective { top: 110px; }
+  .tag { top: 134px; bottom: auto; }
+  .endMission { top: 164px; }
+}
+
+/* Tablets upright (768 × 1024): the status line runs under the readout, clear of the gear, and the message,
+   objective, TAGGED, End mission and radar stack down the sky above the scene. */
+@media (orientation: portrait) and (min-width: 601px) {
+  .hud { top: 64px; max-width: calc(100% - 120px); }
+  .sunPill { top: 12px; right: 96px; }
+  .msg { top: 140px; }
+  .objective { top: 184px; }
+  .tag { top: 210px; bottom: auto; }
+  .endMission { top: 248px; }
+  .radar { top: 284px; }
+}
+
 /* Phones. Upright: a smaller stick, clear of the throttle. On its side: the rudder goes beside the stick, clear of the radar. */
 @media (max-width: 480px) {
   .stick { width: 142px; min-width: 0; }
   .rudder { width: 142px; }
+  .rudderLabel { left: 8px; font-size: 10px; }
   body.jet.manual.joy .rudder { bottom: calc(174px + env(safe-area-inset-bottom)); }
 }
+/* Short screens (a phone on its side, 390 px tall): smaller pills, radar and stick; the action buttons in a
+   2 × 2 grid at the lower right; the lever and show rolls beside them; TAGGED under the objective. */
 @media (max-height: 500px) {
-  body.jet.manual.joy .rudder { left: calc(32px + max(180px, var(--joy))); bottom: calc(18px + env(safe-area-inset-bottom)); width: 180px; }
+  .hud { top: 8px; left: 10px; gap: 5px; max-width: calc(50% - 150px); }
+  .hud .pill { font-size: 12px; padding: 1px 8px; border-width: 2px; box-shadow: 0 2px 0 var(--ink); }
+  .hullWrap { width: 80px; height: 14px; border-width: 2px; box-shadow: 0 2px 0 var(--ink); }
+  .readout { top: 8px; gap: 4px; }
+  .readout span { font-size: 12px; padding: 1px 6px; }
+  .sunPill { top: 8px; right: 96px; max-width: none; white-space: nowrap; font-size: 12px; padding: 1px 10px; }
+  .msg { top: 36px; max-width: 264px; font-size: 12px; }
+  .objective { top: 84px; font-size: 12px; padding: 1px 10px; }
+  .tag { top: 110px; bottom: auto; font-size: 14px; padding: 2px 12px; }
+  .endMission { top: 138px; min-height: 32px; padding: 4px 12px; font-size: 14px; }
+  .radar { left: 10px; top: 124px; width: 96px; height: 96px; }
+  .stick { width: 140px; min-width: 0; }
+  .rudder { width: 140px; height: 40px; }
+  .rudderLabel { left: 8px; font-size: 10px; }
+  .actions { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 96px 96px; gap: 8px; }
+  .actions button { width: 96px; min-height: 64px; border-radius: 16px; font-size: 17px; }
+  .throttle { right: 226px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 56px; height: 150px; min-height: 0; }
+  .tricks { right: 226px; bottom: calc(14px + 150px + 28px + env(safe-area-inset-bottom)); gap: 8px; }
+  .tricks button { width: 84px; min-height: 44px; font-size: 13px; }
+  body.jet.manual.joy .rudder { left: 170px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 140px; }
 }

@@ -7765,7 +7765,10 @@ var PA;
         $('score').textContent = String(g.score);
         $('kills').textContent = String(g.kills);
         $('hoops').textContent = g.mission.hoops.length ? g.hoopsPassed + ' / ' + g.mission.hoops.length : '—';
-        $('hull').style.width = Math.max(0, g.hull) + '%';
+        const hullLeft = Math.max(0, g.hull);
+        $('hull').style.width = hullLeft + '%';
+        // The colour follows how much is left (green, then amber, then red), so a full hull is green.
+        $('hull').className = hullLeft > 60 ? 'ok' : hullLeft > 30 ? 'mid' : 'low';
         const stock = g.missileStock;
         $('ammo').textContent = g.felix ? '∞' : String(Math.floor(g.ammo));
         $('chaff').textContent = g.felix ? '∞' : String(g.chaff);
