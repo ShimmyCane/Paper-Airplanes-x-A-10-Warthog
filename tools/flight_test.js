@@ -1158,5 +1158,28 @@ const still = { pitch: 0, yaw: 0, throttle: 0 };
   }
 }
 
+// 53. The show rolls: a barrel roll flies a coil and a tumble spins on the spot; both come out as they went in.
+{
+  const roll = (kind, dir, bank = 0) => {
+    const make = () => { const p = new PA.Aircraft(true); p.assist = bank === 0; p.start(0, 0, 500, 130, 0, 0, 0.4); p.bank = bank; return p; };
+    const p = make(), plain = make();
+    const started = p.startTrick(kind, dir), again = p.startTrick(kind, dir);
+    let top = 0, turn = 0, atTop = 0;
+    for (let i = 0; i < 60 * 5; i++) {
+      for (const q of [p, plain]) q.step(1 / 60, { pitch: 0, yaw: 0, throttle: 0.4 }, flat);
+      turn = Math.max(turn, Math.abs(p.spin));
+      if (p.h - plain.h > top) { top = p.h - plain.h; atTop = p.spin; }
+    }
+    return { started, again, top, turn, atTop, dh: p.h - plain.h, dx: p.X - plain.X, bank: p.bank - plain.bank, over: p.trick === null && p.spin === 0 };
+  };
+  const b = roll('barrel', 1), l = roll('barrel', -1), s = roll('side', 1), k = roll('side', -1, 0.8);
+  check('barrel roll: one full turn, then it is over', b.started && b.turn > 6 && b.over && Math.abs(b.bank) < 1e-9);
+  check('barrel roll: upside down at the top of the coil', b.top > 12 && Math.abs(b.atTop - Math.PI) < 0.1, 'height ' + b.top.toFixed(1) + ' m');
+  check('barrel roll: back to the same height, moved to the side it rolled', Math.abs(b.dh) < 0.5 && b.dx > 20 && l.dx < -20, 'height ' + b.dh.toFixed(2) + ' m, side ' + b.dx.toFixed(0) + ' m');
+  check('tumble: one full turn, and the path does not change', s.turn > 6 && s.over && Math.abs(s.dx) < 1e-6 && Math.abs(s.dh) < 1e-6);
+  check('tumble: from a bank it comes back to the same bank', k.over && Math.abs(k.bank) < 1e-9);
+  check('show rolls: a second press during a roll does nothing', b.again === false);
+}
+
 console.log(failures === 0 ? '\nAll flight checks passed.' : '\n' + failures + ' check(s) failed.');
 process.exit(failures ? 1 : 0);

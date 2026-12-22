@@ -23,12 +23,18 @@ The joystick was not the cause. The model behind it was:
 - **Flight helper off:** a real stick. The roll stays, the nose drops in a turn unless you pull, too much pull stalls. There is a rudder.
 - **Touch:** the stick appears under the finger, and that spot is its centre. Fixed stick is still a setting.
 - **Keys:** a tap is a nudge. Q and E are the rudder. Typing a note no longer flies the plane (W, A, S, D and others could not be typed before).
-- **To climb:** Push up (as before) or Pull back (as in a real plane), in ⚙️ Controls.
+- **To climb:** Pull back, as in a real plane (the default), or Push up, in ⚙️ Controls.
+- **Show rolls (jet):** BARREL ROLL (B) flies a coil 16 m high; TUMBLE (T) spins once about the nose with the path straight. They go the way the stick leans, or right. The camera stays steady and the model itself turns, so the belly shows.
 - **Safe flight** looks along the path, so it pulls out of a dive in time and climbs over hills.
 
 Not built: loops. The camera cannot go over the top, so the climb stops at 80°.
 
+## Answers
+
+> Yes model after real plane. But I do want a new button on the lower right for barrel roll and another for a tumble (side roll). That will let me admire it. Then merge
+
+Read as: pull back to climb is the default. Both buttons are built.
+
 ## Questions
 
-1. Should Pull back be the default? It is what a pilot does; Push up is what the game did until now.
-2. Is the turn quick enough on the iPad, or too quick? The numbers to change are `bankHold` and `clAlpha` in `AIR`.
+1. Is the turn quick enough on the iPad, or too quick? The numbers to change are `bankHold` and `clAlpha` in `AIR`.

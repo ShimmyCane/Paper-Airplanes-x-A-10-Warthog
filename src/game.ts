@@ -652,6 +652,11 @@ namespace PA {
       race.place = ahead + 1;
     }
 
+    // A show roll (the BARREL ROLL and TUMBLE buttons): it goes the way the stick leans, or right.
+    trick(kind: TrickKind): void {
+      if (this.phase === 'flying' && !this.paused && this.settings.mode === 'jet') this.plane.startTrick(kind, this.axes.yaw);
+    }
+
     private applyFloor(pilot: Pilot): void {
       const p = this.plane;
       const agl = p.h - groundAt(p.X, p.Z);

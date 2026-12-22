@@ -148,3 +148,4 @@ Flight: plane (A-10 jet / paper glider), steering (drag / joystick), new flight.
 - **Input** (`src/main.ts`): the touch stick is centred where the finger lands and trails it past the edge; the fixed stick and keys feed the same `axesFromLean`. The shape of the response is in `flight.ts` only.
 - **Safe flight** (`applyFloor`): checks the path ahead (3 s, longer in a dive), levels the wings, then pulls.
 - **Limit:** the path stops at 80° up or down, since the camera cannot go over the top.
+- **Show rolls** (`TRICKS`, `Aircraft.startTrick`): added on top of the normal flight (`spin`, `swingX`, `swingH`), so the plane comes out as it went in. Drawn with the model rolled in 24 baked steps (`rollVoxels`, `plane@N` in `model()`), since turning the picture never shows the belly.

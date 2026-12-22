@@ -42,7 +42,7 @@
 
     <div class="tutorial" id="tutorial" hidden>
       <h2>Fly the A-10</h2>
-      <p>Put a finger anywhere and slide it: that is your stick. Sideways turns, up climbs, down dives.</p>
+      <p>Put a finger anywhere and slide it: that is your stick. Sideways turns. Pull back (down) to climb, push up to dive.</p>
       <p>Let go and the plane flies straight and level by itself.</p>
       <p>FIRE shoots the gun. MISSILE locks on to a target ahead.</p>
       <p>BOOST for speed. Press V (or the view in ⚙️) to change the camera.</p>
@@ -60,6 +60,11 @@
       <button type="button" data-k="missile" class="c-mint">MISSILE</button>
       <button type="button" data-k="fire" class="c-coral">FIRE</button>
       <button type="button" data-k="boost" class="c-sun">BOOST</button>
+    </nav>
+
+    <nav class="tricks" aria-label="Show rolls">
+      <button type="button" data-trick="barrel">BARREL ROLL</button>
+      <button type="button" data-trick="side">TUMBLE</button>
     </nav>
 
     <div class="throttle" id="throttle" aria-label="Throttle">
@@ -150,15 +155,15 @@
                 <button type="button" data-v="drag">Touch anywhere</button>
                 <button type="button" data-v="stick">Fixed stick</button>
               </div>
-              <p class="hint">Touch anywhere: the stick appears under your finger, and where you touch is its centre. Fixed stick: a pad in the lower left. Keys: arrows or W A S D, and Q and E for the rudder.</p>
+              <p class="hint">Touch anywhere: the stick appears under your finger, and where you touch is its centre. Fixed stick: a pad in the lower left. Keys: arrows or W A S D, Q and E for the rudder, B for a barrel roll and T for a tumble.</p>
             </div>
             <div class="setting">
               <label>To climb</label>
               <div class="seg" data-key="pullBack">
                 <button type="button" data-v="0">Push up</button>
-                <button type="button" data-v="1">Pull back (real plane)</button>
+                <button type="button" data-v="1">Pull back</button>
               </div>
-              <p class="hint">A pilot pulls the stick back to climb and pushes it forward to dive. This sets the stick and the keys for the jet and the paper glider, not the drones.</p>
+              <p class="hint">Pull back: like a real plane, pull the stick back (down) to climb and push it forward to dive. Push up: the other way round. This sets the stick and the keys for the jet and the paper glider, not the drones.</p>
             </div>
             <button class="wide" id="restart" type="button">New flight</button>
 

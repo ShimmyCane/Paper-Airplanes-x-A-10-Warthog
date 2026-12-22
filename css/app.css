@@ -176,6 +176,21 @@ body.glider .actions { display: none; }
   touch-action: none;
 }
 body.jet .throttle { display: block; }
+/* The show rolls (jet): above the throttle lever, left of the action buttons. */
+.tricks {
+  position: absolute; right: 142px;
+  bottom: calc(60px + max(160px, var(--stick)) + env(safe-area-inset-bottom));
+  display: none; flex-direction: column; gap: 10px;
+}
+body.jet .tricks { display: flex; }
+.tricks button {
+  width: 84px; min-height: 56px; padding: 2px;
+  border: 3px solid var(--ink); border-radius: 16px;
+  background: var(--card); color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  font: inherit; font-size: 15px; line-height: 1.1; font-weight: 800; cursor: pointer;
+}
+.tricks button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .throttleFill {
   position: absolute; left: 0; right: 0; bottom: 0;
   background: var(--sun);

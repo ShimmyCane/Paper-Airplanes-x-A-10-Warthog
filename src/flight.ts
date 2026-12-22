@@ -59,6 +59,16 @@ namespace PA {
     maxThrust: 0, cruiseSpeed: 0, autoGain: 0,   // no engine
   };
 
+  // Show rolls, flown at the press of a button. The plane flies on as it was (the stick still works)
+  // and the roll is added on top, so it always comes out the way it went in.
+  //   barrel  a corkscrew: the plane rolls round while its path makes one turn of a coil
+  //   side    a tumble: it spins once about its own nose, and the path stays straight
+  export type TrickKind = 'barrel' | 'side';
+  export const TRICKS: { [k in TrickKind]: { seconds: number; radius: number } } = {
+    barrel: { seconds: 3.4, radius: 8 },   // metres: the coil is twice this high
+    side: { seconds: 2.0, radius: 0 },
+  };
+
   export interface Pilot {
     pitch: number;    // -1 push (dive) … +1 pull (climb, or a tighter turn in a bank)
     yaw: number;      // the stick sideways: -1 left … +1 right (it rolls the plane; the turn follows)
@@ -84,6 +94,12 @@ namespace PA {
     weight: Vec = [0, 0];
     load = 1;         // the load factor, in g: 1 = level flight, 4 = a hard turn
     assist = false;   // the flight helper (see the top of this file)
+    trick: { kind: TrickKind; dir: number; t: number } | null = null;   // the show roll being flown
+    spin = 0;         // its roll so far (radians, 0 to a full turn), on top of the bank
+    swingX = 0;       // metres right of the middle of the coil (for the camera)
+    swingH = 0;       // metres above the start of the coil
+    swingYaw = 0;     // radians: how far the coil turns the nose aside, and up
+    swingPitch = 0;
     private VX = 0;   // velocity, east, up and north (m/s)
     private VY = 0;
     private VZ = 0;
@@ -123,12 +139,51 @@ namespace PA {
       this.yaw = yaw;
       this.bank = 0;
       this.rollV = 0;
+      this.endTrick();
       this.holdH = NaN;
       const f = nose(pitch, yaw);
       this.VX = speed * f[0];
       this.VY = speed * f[1];
       this.VZ = speed * f[2];
       this.throttle = throttle;
+    }
+
+    // Starts a show roll, to the right (1) or the left (-1). One at a time; only the jet.
+    startTrick(kind: TrickKind, dir: number): boolean {
+      if (this.trick || !this.engine) return false;
+      this.trick = { kind, dir: dir < 0 ? -1 : 1, t: 0 };
+      return true;
+    }
+
+    private endTrick(): void {
+      this.trick = null;
+      this.spin = this.swingX = this.swingH = this.swingYaw = this.swingPitch = 0;
+    }
+
+    // The coil is what steady lift does while the plane rolls: up first, over the top upside down,
+    // and back to the starting height, a little to one side. It starts and ends at rest.
+    private stepTrick(dt: number): void {
+      const k = this.trick;
+      if (!k) return;
+      const { seconds, radius } = TRICKS[k.kind];
+      const at = (t: number) => {
+        const u = clamp01(t / seconds);
+        return 2 * Math.PI * u * u * (3 - 2 * u);   // eases in and out
+      };
+      const s0 = at(k.t), s1 = at(k.t + dt);
+      k.t += dt;
+      const side = k.dir * radius * ((s1 - Math.sin(s1)) - (s0 - Math.sin(s0)));
+      const up = radius * (Math.cos(s0) - Math.cos(s1));
+      this.X += side * Math.cos(this.yaw);
+      this.Z -= side * Math.sin(this.yaw);
+      this.h += up;
+      this.holdH += up;   // the height hold moves with the coil, so it does not fight it
+      if (k.t >= seconds) { this.endTrick(); return; }
+      this.spin = k.dir * s1;
+      this.swingX = -k.dir * radius * Math.sin(s1);
+      this.swingH = radius * (1 - Math.cos(s1));
+      this.swingYaw = Math.atan2(side / dt, Math.max(40, this.speed));
+      this.swingPitch = Math.atan2(up / dt, Math.max(40, this.speed));
     }
 
     // Moves the plane by dt seconds. Returns true if it touched the ground.
@@ -250,6 +305,7 @@ namespace PA {
       this.X += this.VX * dt;
       this.Z += this.VZ * dt;
       this.h += this.VY * dt;
+      if (dt > 0) this.stepTrick(dt);
 
       const ground = groundAt(this.X, this.Z);
       if (this.h <= ground) {

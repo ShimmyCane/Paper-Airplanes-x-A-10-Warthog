@@ -3,7 +3,7 @@
 namespace PA {
   const SETTINGS_KEY = 'pa_warthog.settings';
   const DEFAULTS: Settings = {
-    mode: 'glider', control: 'drag', pullBack: 0, view: 'chase', difficulty: 'felix', sound: 1,
+    mode: 'glider', control: 'drag', pullBack: 1, view: 'chase', difficulty: 'felix', sound: 1,
     volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
     forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, graphics: 3, autoReload: 1,
     enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
@@ -284,6 +284,7 @@ namespace PA {
     KeyM: 'missile',
     KeyC: 'chaff',
     KeyV: 'view',
+    KeyB: 'barrel', KeyT: 'side',
     KeyQ: 'rudderL', KeyE: 'rudderR',
     KeyR: 'thrUp', KeyF: 'thrDown',
   };
@@ -302,6 +303,8 @@ namespace PA {
         cycleView();
       } else if (k === 'thrUp' || k === 'thrDown') {
         setThrottle(game.throttleSet + (k === 'thrUp' ? 0.1 : -0.1));
+      } else if (k === 'barrel' || k === 'side') {
+        if (!e.repeat) game.trick(k);
       } else if (k === 'chaff') {
         if (!e.repeat) game.fireChaff();
       } else if (k === 'fire' || k === 'boost' || k === 'missile') {
@@ -315,7 +318,7 @@ namespace PA {
       const k = keyMap[e.code];
       if (!k) return;
       if (k === 'fire' || k === 'boost' || k === 'missile') game.held[k] = false;
-      else if (k === 'thrUp' || k === 'thrDown' || k === 'view' || k === 'chaff') return;
+      else if (k === 'thrUp' || k === 'thrDown' || k === 'view' || k === 'chaff' || k === 'barrel' || k === 'side') return;
       else keys[k as keyof typeof keys] = false;
     });
     window.addEventListener('blur', () => {
@@ -333,7 +336,7 @@ namespace PA {
     renderSettings();
   }
 
-  const IGNORE = '.actions, .stick, .throttle, .rudder, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
+  const IGNORE = '.actions, .tricks, .stick, .throttle, .rudder, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
 
   // The dead zone around the centre, for the drone's pads.
   function dz(v: number): number {
@@ -524,6 +527,17 @@ namespace PA {
       b.addEventListener('pointerup', release);
       b.addEventListener('pointercancel', release);
       b.addEventListener('lostpointercapture', release);
+    });
+  }
+
+  // The show rolls (lower right, above the throttle): one press, one roll.
+  function bindTricks(): void {
+    document.querySelectorAll<HTMLButtonElement>('.tricks button').forEach(b => {
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        sound.unlock();
+        game.trick(b.dataset.trick as TrickKind);
+      });
     });
   }
 
@@ -1005,6 +1019,7 @@ namespace PA {
     bindThrottle();
     bindPads();
     bindActions();
+    bindTricks();
     bindGear();
     bindNotes();
     renderErrors();

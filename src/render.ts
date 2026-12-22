@@ -120,20 +120,24 @@ namespace PA {
   // up, it turns up slowly and only part of the way; straight down, it sinks slowly.
   const CHASE_LAG = { yaw: 0.5, pitch: 0.9, bank: 0.35 };   // seconds to close most of the gap
   const PITCH_FOLLOW = 0.55;                                 // the share of the nose's pitch the camera takes
+  // Past a quarter turn the camera eases back to level, so a plane that rolls right over does not
+  // take the camera with it (and there is no jump where the bank goes from +180 to -180 degrees).
+  const foldBank = (b: number) => (Math.abs(b) <= Math.PI / 2 ? b : Math.sign(b) * (Math.PI - Math.abs(b)));
+  const TRICK_SHOW = 0.3;     // the share of a barrel roll's coil seen as the plane moving on the screen; the camera follows the rest
   const chase = { t: NaN, yaw: 0, pitch: 0, bank: 0 };
   function updateChase(g: Game): void {
     const p = g.plane;
     const dt = g.time - chase.t;
     chase.t = g.time;
     if (!(dt > 0 && dt < 0.5)) {                     // first frame, a new flight, or a jump: snap to the plane
-      chase.yaw = p.yaw; chase.pitch = PITCH_FOLLOW * p.pitch; chase.bank = p.bank;
+      chase.yaw = p.yaw; chase.pitch = PITCH_FOLLOW * p.pitch; chase.bank = foldBank(p.bank);
       return;
     }
     const ease = (tau: number) => 1 - Math.exp(-dt / tau);
     const dyaw = Math.atan2(Math.sin(p.yaw - chase.yaw), Math.cos(p.yaw - chase.yaw));
     chase.yaw += dyaw * ease(CHASE_LAG.yaw);
     chase.pitch += (PITCH_FOLLOW * p.pitch - chase.pitch) * ease(CHASE_LAG.pitch);
-    chase.bank += (p.bank - chase.bank) * ease(CHASE_LAG.bank);
+    chase.bank += (foldBank(p.bank) - chase.bank) * ease(CHASE_LAG.bank);
   }
 
   function makeCam(g: Game): Cam {
@@ -155,12 +159,13 @@ namespace PA {
     const sinY = Math.sin(yawC), cosY = Math.cos(yawC);
     const hx = sinY, hz = cosY;             // horizontal forward
     const rhx = cosY, rhz = -sinY;          // horizontal right
-    const px = p.X - hx * v.back;
-    const py = p.h + v.up;
-    const pz = p.Z - hz * v.back;
+    const gapX = lagged ? p.swingX * TRICK_SHOW : 0, gapH = lagged ? p.swingH * TRICK_SHOW : 0;
+    const px = p.X - hx * v.back - rhx * gapX;
+    const py = p.h + v.up - gapH;
+    const pz = p.Z - hz * v.back - rhz * gapX;
     // Look down by the view's tilt, then roll with part of the bank (a right bank rolls the
     // camera right, so the land tips the other way). The top view stays level.
-    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * bankC;
+    const roll = g.settings.view === 'top' ? 0 : fpv ? (gimbal ? 0 : -p.bank) : -(drone ? 0.3 : ROLL_FOLLOW) * (lagged ? bankC : foldBank(bankC)) - (lagged ? 0 : p.spin);
     const ct = Math.cos(v.tilt), st = Math.sin(v.tilt);
     const fx = hx * ct, fy = -st, fz = hz * ct;
     const u0x = hx * st, u0y = ct, u0z = hz * st;
@@ -1384,6 +1389,12 @@ namespace PA {
     ctx.globalAlpha = 1;
   }
 
+  // Bakes the rolled planes one a frame while flying, so the first show roll does not stall the game.
+  let rollsReady = 0;
+  function readyRolls(): void {
+    if (rollsReady < ROLL_STEPS) model('plane@' + rollsReady++);
+  }
+
   // The plane sits in the same place on the screen; the world moves past it. It is a voxel
   // model too, a quarter to a third of the screen wide as the turn tightens, banked with the
   // part of the roll the camera does not take, with glowing engines, a muzzle flash when the
@@ -1392,8 +1403,14 @@ namespace PA {
     const p = g.plane;
     const glider = g.settings.mode === 'glider';
     const name = glider ? 'glider' : 'plane';
-    const m = litModel(name);
-    const v = VIEWS[g.settings.view];
+    const top = g.settings.view === 'top';
+    if (!glider) readyRolls();
+    // In a show roll the model itself turns, so its belly comes round.
+    const turn = Math.round((p.spin / (2 * Math.PI)) * ROLL_STEPS);
+    const rolled = p.trick !== null;
+    const flat = litModel(name);
+    const m = rolled ? litModel('plane@' + (((turn % ROLL_STEPS) + ROLL_STEPS) % ROLL_STEPS)) : flat;
+    const show = rolled ? Math.sin(Math.abs(p.spin) / 2) : 0;   // 0 at both ends of the roll, 1 in the middle
 
     // Its shadow, the shape of the plane, on the ground.
     drawShadow(ctx, c, name, p.X, p.h, p.Z, p.yaw);
@@ -1405,11 +1422,31 @@ namespace PA {
     const pose: Pose = {
       sx: W / 2,
       sy: H * PLANE_SCREEN_Y,
-      px: (W * (0.25 + 0.08 * tight)) / m.w,
-      yaw: 0,
+      px: (W * (0.25 + 0.08 * tight + 0.06 * show)) / flat.w,
+      yaw: p.swingYaw,
       // A nose-up plane shows more of its top, so the camera looks down on it more (plus, not minus).
-      elev: Math.max(0.25, Math.min(1.5, viewElev + p.pitch * 0.4)),
-      roll: g.settings.view === 'top' ? p.bank : p.bank * (1 - ROLL_FOLLOW),
+      elev: Math.max(0.25, Math.min(1.5, viewElev + (p.pitch + p.swingPitch) * 0.4)),
+      roll: top ? p.bank : p.bank - ROLL_FOLLOW * foldBank(p.bank),
+    };
+    if (rolled) {
+      // Keep the fuselage where it was: the rolled grid is taller, with the axis in its middle.
+      const [ax, ay] = modelToScreen(flat, pose, flat.w / 2, flat.l / 2, ROLL_AXIS);
+      pose.roll += p.spin - (turn / ROLL_STEPS) * 2 * Math.PI;
+      const [bx, by] = modelToScreen(m, pose, m.w / 2, m.l / 2, m.h / 2);
+      pose.sx += ax - bx;
+      pose.sy += ay - by;
+      if (g.settings.view === 'chase') {
+        const perMetre = (FOCAL / CAM_BACK) * TRICK_SHOW;
+        pose.sx += p.swingX * perMetre;
+        pose.sy -= p.swingH * perMetre;
+      }
+    }
+    // Where a point of the plane (in the unrolled model's voxels) is on the screen now.
+    const ta = (turn / ROLL_STEPS) * 2 * Math.PI, tc = Math.cos(ta), ts = Math.sin(ta);
+    const spot = (x: number, y: number, z: number): [number, number] => {
+      if (!rolled) return modelToScreen(m, pose, x, y, z);
+      const dx = x - flat.w / 2, dz = z - ROLL_AXIS;
+      return modelToScreen(m, pose, dx * tc + dz * ts + m.w / 2, y, dz * tc - dx * ts + m.h / 2);
     };
     drawModel(ctx, m, pose);
 
@@ -1426,29 +1463,30 @@ namespace PA {
       while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
       lastPlaneYaw = p.yaw;
       {
-        const [lx, ly] = modelToScreen(m, pose, 0, m.l / 2, 3);
-        const [rx, ry] = modelToScreen(m, pose, m.w, m.l / 2, 3);
+        const [lx, ly] = spot(0, flat.l / 2, 3);
+        const [rx, ry] = spot(flat.w, flat.l / 2, 3);
         const ll = Math.hypot(rx - lx, ry - ly) || 1;
         const k = -dYaw * CURVE / ll;
         if (Math.abs(dYaw) < 0.2) driftTrails((rx - lx) * k, (ry - ly) * k);
       }
       if (g.phase === 'flying') {
-        const [nx, ny] = modelToScreen(m, pose, m.w / 2, 0, 3);
-        const [bx2, by2] = modelToScreen(m, pose, m.w / 2, m.l, 3);
+        const [nx, ny] = spot(flat.w / 2, 0, 3);
+        const [bx2, by2] = spot(flat.w / 2, flat.l, 3);
         const bl = Math.hypot(bx2 - nx, by2 - ny) || 1;
         const backX = (bx2 - nx) / bl, backY = (by2 - ny) / bl;
-        // Vapour from both wing tips in a tight turn.
-        if (tight > 0.4) {
-          const tips: [number, number, number][] = glider ? [[0.5, 28, 4.5], [m.w - 0.5, 28, 4.5]] : [[1.5, 14.5, 3.5], [34.5, 14.5, 3.5]];
-          const n = tight > 0.7 ? 3 : 2;
+        // Vapour from both wing tips in a tight turn or a show roll.
+        const air = Math.max(tight, 0.75 * show);
+        if (air > 0.4) {
+          const tips: [number, number, number][] = glider ? [[0.5, 28, 4.5], [flat.w - 0.5, 28, 4.5]] : [[1.5, 14.5, 3.5], [34.5, 14.5, 3.5]];
+          const n = air > 0.7 ? 3 : 2;
           tips.forEach(([tx, ty, tz], side) => {
-            const [sx, sy] = modelToScreen(m, pose, tx, ty, tz);
+            const [sx, sy] = spot(tx, ty, tz);
             for (let k = 0; k < n; k++) {
               const sp = 120 + Math.random() * 60;
-              streams.push({ x: sx + (Math.random() - 0.5) * 2, y: sy + (Math.random() - 0.5) * 2, vx: backX * sp, vy: backY * sp, life: 0.6, max: 0.6, r: 1.2, grow: 9, alpha: 0.4 + 0.4 * tight });
+              streams.push({ x: sx + (Math.random() - 0.5) * 2, y: sy + (Math.random() - 0.5) * 2, vx: backX * sp, vy: backY * sp, life: 0.6, max: 0.6, r: 1.2, grow: 9, alpha: 0.4 + 0.4 * air });
             }
             const r = ribbons[side];
-            const fresh = { x: sx, y: sy, vx: backX * 150, vy: backY * 150, life: RIBBON_LIFE, a: 0.6 * tight };
+            const fresh = { x: sx, y: sy, vx: backX * 150, vy: backY * 150, life: RIBBON_LIFE, a: 0.6 * air };
             // After a gap, start a new line instead of joining it to the old one.
             if (r.length && r[r.length - 1].life < RIBBON_LIFE - 0.1) r.push({ ...fresh, a: 0 });
             r.push(fresh);
@@ -1459,7 +1497,7 @@ namespace PA {
           const boost = g.held.boost;
           for (const ex of [13.5, 22.5]) {
             if (!boost && Math.random() > 0.35) continue;
-            const [sx, sy] = modelToScreen(m, pose, ex, 26.5, 6.8);
+            const [sx, sy] = spot(ex, 26.5, 6.8);
             const sp = 90 + Math.random() * 40;
             streams.push({ x: sx, y: sy, vx: backX * sp + (Math.random() - 0.5) * 10, vy: backY * sp, life: boost ? 0.6 : 0.35, max: boost ? 0.6 : 0.35, r: 2, grow: boost ? 16 : 9, alpha: boost ? 0.35 : 0.18 });
           }
@@ -1474,7 +1512,7 @@ namespace PA {
       // Engine glow, bigger with the boost.
       const boost = g.held.boost && g.phase === 'flying';
       for (const ex of [13.5, 22.5]) {
-        const [x, y] = modelToScreen(m, pose, ex, 26, 6.8);
+        const [x, y] = spot(ex, 26, 6.8);
         const r = (boost ? 7 : 3.5) + Math.random() * 1.5;
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(tex.fire, x - r, y - r, r * 2, r * 2);
@@ -1483,13 +1521,13 @@ namespace PA {
       }
       // Muzzle flash at the nose while the gun fires.
       if (g.held.fire && g.ammo >= 1 && g.fireCool > 0.03) {
-        const [x, y] = modelToScreen(m, pose, 18, 0, 3);
+        const [x, y] = spot(18, 0, 3);
         glow(ctx, x, y, 8 + Math.random() * 6);
       }
     }
     // Damage: smoke rising from the wing where each hit landed.
     for (const mk of g.marks) {
-      const [x, y] = modelToScreen(m, pose, m.w / 2 + mk.x * 1.5, m.l * 0.45, 4);
+      const [x, y] = spot(flat.w / 2 + mk.x * 1.5, flat.l * 0.45, 4);
       for (let k = 0; k < 3; k++) {
         const a = (mk.age * 1.6 + k / 3) % 1;
         const r = 4 + a * 10;
@@ -1622,7 +1660,7 @@ namespace PA {
     ctx.beginPath(); ctx.arc(gx, gy, 10, 0, Math.PI * 2); ctx.stroke();
     ctx.save();
     ctx.translate(gx, gy);
-    ctx.rotate(-g.plane.bank);
+    ctx.rotate(-g.plane.bank - g.plane.spin);
     ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.stroke();
     ctx.restore();
     ctx.strokeStyle = '#2a2938';
