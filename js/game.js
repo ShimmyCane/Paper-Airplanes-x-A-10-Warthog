@@ -116,6 +116,21 @@ var PA;
         return 15 * t * t * (3 - 2 * t);
     }
     PA.islandH = islandH;
+    // The island noise where islandH reaches 0.5 (the sea line, see isSea): smoothstep t = 0.1095 there.
+    const ISLAND_SHORE_N = 0.5809;
+    // Metres to the nearest shore, estimated from the island noise (about 800 m per unit of noise near
+    // the sea line). In the island battle the home island's disc is land too, so its edge counts as a shore.
+    function shoreDepth(X, Z) {
+        const n = (x, z) => noise2(x / 420 + 13.3, z / 420 - 5.9);
+        const v = n(X, Z);
+        const gx = (n(X + 10, Z) - n(X - 10, Z)) / 20, gz = (n(X, Z + 10) - n(X, Z - 10)) / 20;
+        const slope = Math.max(Math.hypot(gx, gz), 2e-4);
+        let d = Math.max(0, ISLAND_SHORE_N - v) / slope;
+        if (PA.THEATRE.active === 'island')
+            d = Math.min(d, Math.max(0, Math.hypot(X, Z) - PA.HOME_ISLAND_R));
+        return Math.min(d, 1000);
+    }
+    PA.shoreDepth = shoreDepth;
     // The runway of a city base or the island home: a strip along Z through the origin.
     function onRunway(X, Z) {
         return PA.THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
@@ -5209,11 +5224,12 @@ var PA;
         if (th === 'island') {
             const h = PA.islandH(X, Z);
             if (h < 0.5) {
-                // Sea: shallows by the beach, deep blue out, with a glint of surf.
-                const shallow = h > -0.5;
-                if (shallow && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0.6)
+                // Sea: surf moving in the first 12 m off the shore only, then shallow to deep blue out to 60 m.
+                const d = PA.shoreDepth(X, Z);
+                if (d < 12 && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0)
                     return [246, 248, 244, false];
-                return shallow ? [112, 200, 228, true] : [84, 164, 214, true];
+                const deep = Math.min(1, d / 60);
+                return [112 - 52 * deep, 200 - 60 * deep, 228 - 22 * deep, true];
             }
             if (h < 1.5)
                 return [238, 222, 172, false]; // beach
@@ -5243,8 +5259,7 @@ var PA;
                 return mod(Z, 3) < 0.5 ? [150, 120, 88, false] : [120, 96, 70, false]; // the planks
             const d = PA.riverD(X, Z);
             if (d < PA.RIVER_HALF) {
-                const glint = Math.sin(t * 1.6 + X * 0.05 + Z * 0.09) > 0.7;
-                return glint ? [170, 220, 236, false] : [60, 118, 158, true];
+                return [60, 118, 158, true];
             }
             if (d < PA.RIVER_HALF + 14)
                 return [196, 176, 128, false]; // the sand of the bank
@@ -5614,9 +5629,12 @@ var PA;
             g *= k;
             b *= k;
             const q = 1 + dy, q2 = q * q, fres = q2 * q2 * q;
-            r += (L.horizon[0] - r) * fres * 0.7;
-            g += (L.horizon[1] - g) * fres * 0.7;
-            b += (L.horizon[2] - b) * fres * 0.7;
+            // The sky the water mirrors: the horizon low down, blending to the zenith as the ray steepens.
+            const up = Math.min(1, Math.max(0, -dy / 0.55)), upS = up * up * (3 - 2 * up), f = fres * 0.7;
+            const sr = L.horizon[0] + (L.zenith[0] - L.horizon[0]) * upS, sg = L.horizon[1] + (L.zenith[1] - L.horizon[1]) * upS, sb = L.horizon[2] + (L.zenith[2] - L.horizon[2]) * upS;
+            r += (sr - r) * f;
+            g += (sg - g) * f;
+            b += (sb - b) * f;
             const refl = dx * L.sun[0] + dy * L.sun[1] + dz * L.sun[2];
             if (refl > 0.94) {
                 const u = (refl - 0.94) / 0.06, u2 = u * u;
