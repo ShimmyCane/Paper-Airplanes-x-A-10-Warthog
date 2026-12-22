@@ -245,6 +245,37 @@ body.joy .stick { display: flex; }
   pointer-events: none;
 }
 
+/* The touch stick: a ring that appears under the finger. */
+.float {
+  position: fixed; left: 0; top: 0;
+  border: 3px solid rgba(47, 45, 61, 0.55);
+  border-radius: 50%;
+  background: rgba(255, 253, 247, 0.18);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.float .knob { width: 34%; opacity: 0.75; }
+
+/* The rudder: a sideways slider above the lower left corner (jet, flight helper off). It springs back. */
+.rudder {
+  position: absolute; left: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  width: max(180px, var(--joy)); height: 48px;
+  border: 3px solid var(--ink); border-radius: 999px;
+  background: rgba(255, 253, 247, 0.6);
+  box-shadow: 0 4px 0 var(--ink);
+  display: none; align-items: center; justify-content: center;
+  touch-action: none;
+}
+body.jet.manual .rudder { display: flex; }
+body.jet.manual.joy .rudder { bottom: calc(32px + max(180px, var(--joy)) + env(safe-area-inset-bottom)); }
+.rudderLabel { position: absolute; left: 14px; font-weight: 800; font-size: 12px; pointer-events: none; }
+.rudderKnob {
+  width: 44px; height: 32px;
+  border: 3px solid var(--ink); border-radius: 12px;
+  background: var(--sage); pointer-events: none;
+}
+
 /* The settings gear. Jet: upper right, faded until touched. Glider: lower right. */
 .gearHot {
   position: fixed;
@@ -591,3 +622,13 @@ body.drone .drawer { top: 92px; bottom: auto; }
 /* Questions for Jimmy in the ⚙️ panel: short numbered prompts, answered in the notes box. */
 .questions { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
 .questions li { margin: 4px 0; }
+
+/* Phones. Upright: a smaller stick, clear of the throttle. On its side: the rudder goes beside the stick, clear of the radar. */
+@media (max-width: 480px) {
+  .stick { width: 142px; min-width: 0; }
+  .rudder { width: 142px; }
+  body.jet.manual.joy .rudder { bottom: calc(174px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 500px) {
+  body.jet.manual.joy .rudder { left: calc(32px + max(180px, var(--joy))); bottom: calc(18px + env(safe-area-inset-bottom)); width: 180px; }
+}

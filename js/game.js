@@ -2,7 +2,7 @@
 // Shared numbers for the whole game. Change a number here, rebuild, reload.
 var PA;
 (function (PA) {
-    PA.VERSION = '0.37 (2026-12-06: a 3D flight model with fluid pitch and roll, a vertical climb at boost, a realistic cruise (130 m/s at 300 m), a chase camera that lags the nose, ships and the hangar drawn larger; 2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
+    PA.VERSION = '0.38 (2026-12-22: flight controls rebuilt: the stick sets the bank and the lift, letting go levels the plane, a pull tightens a turn, a touch stick under the finger, pull-back-to-climb setting, rudder; 2026-12-06: a 3D flight model with fluid pitch and roll, a vertical climb at boost, a realistic cruise (130 m/s at 300 m), a chase camera that lags the nose, ships and the hangar drawn larger; 2026-12-06: a Fast ground and sky detail setting; 2026-12-04: each kind of unit shoots only at what suits it; flak, SAM and searchlights only at the plane; tanks not ships; ships not tanks inland; 2026-12-04: battle balance for a passive pilot: anti-aircraft guns fire only at the plane, a downed plane flies back into the same fight, and the trench, bridge and night defences are thinned)';
     // Internal resolution. The canvas is small on purpose: every pixel is a
     // "pixel-art pixel", and the page scales it up with no smoothing.
     // Layout and drawing use these 480×270 units. The canvas is RES times as many pixels on each
@@ -2363,42 +2363,54 @@ var PA;
 //   drag    pushes against the velocity; it grows with speed² and with lift
 //   weight  pulls down: gravity
 //
-// The sticks set the rate of pitch and roll (not the angle), with a short lag so the moves
-// are smooth. Yaw is not a control: the nose turns with the bank, as a real plane does.
-// Past the stall angle, lift falls away, so the plane sinks.
+// The controls are a real plane's: a stick, a throttle and rudder pedals. The rule that makes it
+// feel like flying: the stick asks the WING for lift, and the lift bends the flight path. The nose
+// follows the path (as the tail of a real plane makes it do), so the plane goes where it points.
+// Bank, and the lift leans over and pulls the plane round; pull back in the bank and it turns tighter.
+//
+// Two ways the stick is read (the flight helper setting):
+//   helper on   sideways = how far to bank, back/forward = climb or dive. Let go: it levels itself.
+//               It never stalls and never rolls over. (Fly-by-wire, as in a modern jet.)
+//   helper off  sideways = how fast to roll, and the bank stays. The nose drops in a bank unless
+//               the pilot pulls, and too hard a pull stalls. (A real stick.)
 var PA;
 (function (PA) {
     PA.GRAVITY_M = 9.8;
     PA.AIR = {
         mass: 1,
-        kq: 0.00087, // lift and drag per unit of speed² (per (m/s)²): level flight at about 130 m/s
+        kq: 0.00087, // lift and drag per unit of speed² (per (m/s)²)
         cd0: 0.3, // drag with no lift
-        kInduced: 0.03, // extra drag from lift
-        clAlpha: 4.5, // lift per radian of angle of attack
-        camber: 0.22, // lift with the nose exactly on the flight path (a curved wing)
-        stall: 0.33, // radians, about 19 degrees: a fighter wing holds more lift near its stall
+        kInduced: 0.012, // extra drag from lift: a hard turn costs speed
+        clAlpha: 11.5, // lift per radian of angle of attack: a big straight wing, about 5 g at 250 knots
+        camber: 0.4, // lift with the nose exactly on the flight path (a curved wing)
+        stall: 0.33, // radians, about 19 degrees: past this the lift falls away
         maxThrust: 12, // m/s² at full boost: about 1.2 times the weight, so a vertical climb is possible
-        pitchRate: 1.4, // radians per second at full pitch stick (about 80 degrees a second)
-        rollRate: 3.2, // radians per second at full roll stick (about 180 degrees a second)
-        maxPitch: 1.5, // radians (about 86 degrees): the nose can go nearly straight up or down
-        controlLag: 0.1, // seconds for the sticks to reach their rate: the moves are smooth, not jerky
-        bankMax: 2.6, // radians of roll at full stick, used for the drawing's tilt
-        turnGain: 1, // the nose turns this many times the coordinated rate for the bank: 1 is the real rate (about 1 km circle at 250 knots); raise for a quicker turn
-        fin: 2.0, // per second: the tail's side force turns the flight path onto the nose (no sliding sideways)
-        // The flight helper (a setting, on by default): what a modern jet's computer does.
-        alphaGuard: 0.28, // radians (about 16 degrees): the nose stops short of the stall angle (0.33)
-        cruiseSpeed: 130, // m/s, about 250 knots: the engine adds power below this
+        alphaRate: 0.9, // radians per second: how fast the stick can change the angle of attack
+        alphaLag: 0.14, // seconds for the angle of attack to settle: smooth, not jerky
+        rollRate: 2.6, // radians per second at full stick (about 150 degrees a second)
+        rollLag: 0.12, // seconds for the roll to build up
+        bankHold: 1.31, // radians (75 degrees): the bank at full sideways stick, helper on
+        bankGain: 3.2, // per second: how quickly the bank reaches what the stick asks for
+        maxPath: 1.4, // radians (80 degrees): the steepest climb or dive (the view cannot go over the top)
+        maxPitch: 1.5, // radians (86 degrees): the nose stops here
+        bankMax: 2.6, // radians of bank, used for the drawing's size only
+        rudder: 0.12, // radians (7 degrees): the nose swings this far sideways at full pedal
+        fin: 2.0, // per second: the tail's side force stops the plane sliding sideways
+        alphaGuard: 0.28, // radians (16 degrees): the helper stops here, short of the stall
+        alphaPush: -0.12, // radians: the lowest angle, at full push
+        pathGain: 1.1, // per second: how quickly the helper levels the path after a climb or dive
+        glide: 0, // radians: the path held hands-off (0 = level)
+        cruiseSpeed: 130, // m/s, about 250 knots: the helper adds engine power below this
         autoGain: 0.02, // extra throttle for each m/s short of the cruise speed
-        slowSpeed: 80, // m/s: slower than this in a climb, the nose eases down
-        noseDrop: 0.5, // radians per second of nose-down when slow (full at 10 m/s under slowSpeed)
+        slowSpeed: 75, // m/s: slower than this the helper takes away the climb, bit by bit
     };
-    // The paper glider (no engine): the old, slow numbers. It keeps its tail, which turns the
-    // nose back to the flight path (stability), so a paper plane glides straight on its own.
+    // The paper glider (no engine): slow and light. Hands off, it holds a shallow glide.
     PA.PAPER = {
-        kq: 0.012, cd0: 0.06, kInduced: 0.03, clAlpha: 4.5, camber: 0.22, stall: 0.26,
-        pitchRate: 1.1, rollRate: 2.0, maxPitch: 1.2, stability: 1.0, alphaGuard: 0.2, fin: 0, turnGain: 1,
-        slowSpeed: 38, noseDrop: 0.5, bankMax: 0.6,
-        mass: 1, maxThrust: 0, controlLag: 0.1, cruiseSpeed: 0, autoGain: 0, // no engine
+        ...PA.AIR,
+        kq: 0.012, cd0: 0.06, kInduced: 0.03, clAlpha: 4.5, camber: 0.22, stall: 0.26, alphaGuard: 0.2,
+        alphaPush: -0.1, alphaRate: 0.7, rollRate: 1.8, bankHold: 0.8, bankGain: 2.6, bankMax: 0.6,
+        maxPath: 0.8, maxPitch: 1.2, glide: -0.1, slowSpeed: 30,
+        maxThrust: 0, cruiseSpeed: 0, autoGain: 0, // no engine
     };
     class Aircraft {
         constructor(engine) {
@@ -2416,13 +2428,13 @@ var PA;
             this.lift = [0, 0];
             this.drag = [0, 0];
             this.weight = [0, 0];
-            this.assist = false; // the flight helper: stall guard and automatic speed
+            this.load = 1; // the load factor, in g: 1 = level flight, 4 = a hard turn
+            this.assist = false; // the flight helper (see the top of this file)
             this.VX = 0; // velocity, east, up and north (m/s)
             this.VY = 0;
             this.VZ = 0;
-            this.pCmd = 0; // the pitch and roll sticks after their lag
-            this.rCmd = 0;
-            this.holdH = NaN; // the height the helper holds, once the stick is let go
+            this.rollV = 0; // the rate of roll now (radians per second)
+            this.holdH = NaN; // the height the helper holds, once the path is level
         }
         get speed() {
             return Math.hypot(this.VX, this.VY, this.VZ);
@@ -2451,10 +2463,9 @@ var PA;
             this.pitch = pitch;
             this.yaw = yaw;
             this.bank = 0;
-            this.pCmd = 0;
-            this.rCmd = 0;
+            this.rollV = 0;
             this.holdH = NaN;
-            const f = nose(pitch, yaw, 0);
+            const f = nose(pitch, yaw);
             this.VX = speed * f[0];
             this.VY = speed * f[1];
             this.VZ = speed * f[2];
@@ -2462,17 +2473,12 @@ var PA;
         }
         // Moves the plane by dt seconds. Returns true if it touched the ground.
         step(dtIn, pilot, groundAt) {
+            var _a;
             const dt = Math.min(dtIn, 1 / 30);
             const A = this.engine ? PA.AIR : PA.PAPER;
-            // The sticks reach their rate over controlLag seconds.
-            const k = Math.min(1, dt / A.controlLag);
-            this.pCmd += (clamp1(pilot.pitch) - this.pCmd) * k;
-            this.rCmd += (clamp1(pilot.yaw) - this.rCmd) * k;
-            this.pitch += this.pCmd * A.pitchRate * dt;
-            this.pitch = Math.max(-A.maxPitch, Math.min(A.maxPitch, this.pitch));
-            this.bank += this.rCmd * A.rollRate * dt;
-            this.bank = Math.atan2(Math.sin(this.bank), Math.cos(this.bank)); // keep within a half turn either way
-            const v = this.speed;
+            const help = this.assist || !this.engine; // the paper glider always has the helper
+            const pull = clamp1(pilot.pitch), side = clamp1(pilot.yaw);
+            const v = Math.max(1, this.speed);
             if (this.engine) {
                 let thr = clamp01(pilot.throttle);
                 // Automatic speed: below cruise speed the engine adds power on its own.
@@ -2480,94 +2486,109 @@ var PA;
                     thr = Math.max(thr, clamp01(thr + A.autoGain * (A.cruiseSpeed - v)));
                 this.throttle = thr;
             }
-            // The nose turns with the bank (a coordinated turn). Clamped so a bank near 90° stays finite.
-            if (v > 1) {
-                const t = Math.max(-5, Math.min(5, Math.tan(this.bank)));
-                this.yaw += (A.turnGain * PA.GRAVITY_M * t / Math.max(v, 40)) * dt;
-            }
-            const f = nose(this.pitch, this.yaw, this.bank);
-            const u = upVector(this.pitch, this.yaw, this.bank);
-            // The flight path, and the angle of attack: the nose above it, in the vertical plane.
+            // The flight path: its angle above the horizon and its heading.
             const vh = Math.hypot(this.VX, this.VZ);
-            const gamma = v > 0.01 ? Math.atan2(this.VY, vh) : this.pitch;
-            if (this.assist) {
-                // Trim: with the pitch stick centred, the nose holds the angle that keeps the plane level.
-                if (this.engine && Math.abs(this.pCmd) < 0.05 && v > 1) {
-                    // Altitude hold: the height at which the stick was let go is kept. The flight path
-                    // is steered back to it (a small slope per metre), and the nose sits at the trim angle above that path.
-                    if (Number.isNaN(this.holdH))
-                        this.holdH = this.h;
-                    const cb = Math.max(0.2, Math.abs(Math.cos(this.bank)));
-                    const push = this.throttle * PA.AIR.maxThrust * Math.sin(this.pitch);
-                    const need = ((PA.GRAVITY_M - push) / (A.kq * v * v * cb) - A.camber) / A.clAlpha;
-                    const trim = Math.max(-0.1, Math.min(0.25, need));
-                    const wantPath = Math.max(-0.1, Math.min(0.1, 0.005 * (this.holdH - this.h)));
-                    this.pitch += (wantPath + trim - this.pitch) * Math.min(1, dt * 1.0);
+            const gamma = Math.atan2(this.VY, vh);
+            const track = vh > 0.5 ? Math.atan2(this.VX, this.VZ) : this.yaw;
+            const q = A.kq * v * v; // lift = q × cl
+            const alphaFor = (lift) => (lift / q - A.camber) / A.clAlpha;
+            const liftTop = q * (A.camber + A.clAlpha * A.alphaGuard);
+            const hold = PA.GRAVITY_M * Math.cos(gamma); // the lift that keeps the path straight, wings level
+            // ---- Roll ----
+            let wantRoll = side * A.rollRate;
+            if (help) {
+                // The stick sets the bank. Never more than the wing can carry in a level turn at this speed.
+                const most = Math.min(A.bankHold, Math.acos(clamp01(hold / Math.max(hold, 0.9 * liftTop))));
+                wantRoll = Math.max(-A.rollRate, Math.min(A.rollRate, (easeBank(side) * most - this.bank) * A.bankGain));
+            }
+            this.rollV += (wantRoll - this.rollV) * Math.min(1, dt / A.rollLag);
+            this.bank += this.rollV * dt;
+            this.bank = Math.atan2(Math.sin(this.bank), Math.cos(this.bank)); // keep within a half turn either way
+            const cb = Math.cos(this.bank);
+            // ---- Pitch: the angle of attack the stick asks for ----
+            let wantAlpha;
+            if (help) {
+                // The lift that keeps the path as it is, in this bank. Upside down: none, until it has rolled upright.
+                let lift = cb > 0.05 ? hold / Math.max(cb, 0.2) : 0;
+                const slow = clamp01((A.slowSpeed - v) / 20);
+                if (Math.abs(pull) < 0.05) {
+                    // Hands off: ease the path level (or to the glide), then hold that height.
+                    let want = A.glide - 0.12 * slow;
+                    if (this.engine) {
+                        if (Number.isNaN(this.holdH)) {
+                            if (Math.abs(gamma) < 0.02)
+                                this.holdH = this.h;
+                        }
+                        else
+                            want += Math.max(-0.1, Math.min(0.1, 0.006 * (this.holdH - this.h)));
+                    }
+                    if (cb > 0.05)
+                        lift += (v * A.pathGain * (want - gamma)) / Math.max(cb, 0.2);
                 }
                 else {
                     this.holdH = NaN;
+                    const low = q * (A.camber + A.clAlpha * A.alphaPush);
+                    // A pull goes from "hold" to all the lift there is; when slow, there is less to give.
+                    if (pull > 0)
+                        lift += pull * Math.max(0, liftTop - lift) * (1 - slow);
+                    else
+                        lift += pull * Math.max(0, lift - low);
+                    if (slow > 0 && gamma > 0)
+                        lift -= slow * v * A.pathGain * gamma;
                 }
-                // Stall guard: the nose cannot be pulled (or pushed) past the guard angle. Full boost
-                // lifts the guard, so a vertical climb is possible when asked for.
-                const boost = clamp01((clamp01(pilot.throttle) - 0.7) / 0.3); // the pilot's lever, not the automatic power
-                // In a steep dive the helper lets the nose lead the path up to the stall angle, to pull out.
-                const diving = this.engine && gamma < -0.35;
-                const guard = diving ? PA.AIR.stall - 0.02 : A.alphaGuard + (Math.PI / 2 - A.alphaGuard) * boost;
-                const off = this.pitch - gamma;
-                if (off > guard)
-                    this.pitch = gamma + guard;
-                else if (off < -guard)
-                    this.pitch = gamma - guard;
-                // Too slow in a climb: the nose eases down to win speed back.
-                const slow = clamp01((A.slowSpeed - v) / 10);
-                if (slow > 0 && this.pitch > 0)
-                    this.pitch -= A.noseDrop * slow * dt;
+                wantAlpha = Math.max(A.alphaPush, Math.min(A.alphaGuard, alphaFor(lift)));
             }
-            if (!this.engine && v > 0.01)
-                this.pitch -= PA.PAPER.stability * (this.pitch - gamma) * dt; // the paper glider's tail
-            const alpha = this.pitch - gamma;
+            else {
+                // A real stick: centred, the wing carries the plane's weight and no more, so in a bank the
+                // nose drops unless the pilot pulls. Full back is past the stall.
+                this.holdH = NaN;
+                const trim = Math.max(A.alphaPush, Math.min(0.2, alphaFor(hold)));
+                wantAlpha = trim + (pull > 0 ? pull * (A.stall + 0.09 - trim) : pull * (trim - A.alphaPush));
+            }
+            // The steepest path: the lift may not carry it over the top (or under the bottom).
+            if (Math.abs(cb) > 0.05) {
+                const over = alphaFor((hold + v * 1.5 * (A.maxPath - gamma)) / cb);
+                const under = alphaFor((hold - v * 1.5 * (A.maxPath + gamma)) / cb);
+                wantAlpha = Math.max(Math.min(over, under), Math.min(Math.max(over, under), wantAlpha));
+            }
+            wantAlpha = Math.max(-A.stall, wantAlpha);
+            // ---- The nose, measured against the path, moves toward those angles ----
+            const V0 = nose(gamma, track), U0 = upVector(gamma, track, this.bank), R0 = cross(U0, V0);
+            const f0 = nose(this.pitch, this.yaw);
+            let alpha = Math.atan2(dot(f0, U0), dot(f0, V0));
+            let beta = Math.asin(clamp1(dot(f0, R0))); // + = the nose points right of the path
+            const da = (wantAlpha - alpha) / A.alphaLag;
+            alpha += Math.max(-A.alphaRate, Math.min(A.alphaRate, da)) * dt;
+            beta += (clamp1((_a = pilot.rudder) !== null && _a !== void 0 ? _a : 0) * A.rudder - beta) * Math.min(1, dt / 0.25);
             this.alpha = alpha;
+            // ---- Forces ----
             const a = Math.abs(alpha);
             this.stalled = a > A.stall;
             let cl = A.camber + A.clAlpha * alpha;
-            if (this.stalled) {
-                const sign = Math.sign(alpha);
-                cl = sign * A.clAlpha * A.stall * Math.max(0.3, 1 - (a - A.stall) * 3);
-            }
-            const q = A.kq * v * v;
-            const liftMag = v > 1 ? q * cl : 0;
-            const dragMag = q * (A.cd0 + A.kInduced * cl * cl);
-            // Unit vectors: along the velocity, and the lift direction (the top of the wings, across the velocity).
-            const ux0 = v > 0.01 ? this.VX / v : f[0];
-            const uy0 = v > 0.01 ? this.VY / v : f[1];
-            const uz0 = v > 0.01 ? this.VZ / v : f[2];
-            const along = u[0] * ux0 + u[1] * uy0 + u[2] * uz0;
-            let lx = u[0] - along * ux0, ly = u[1] - along * uy0, lz = u[2] - along * uz0;
-            const ll = Math.hypot(lx, ly, lz) || 1;
-            lx /= ll;
-            ly /= ll;
-            lz /= ll;
-            const thrustMag = this.engine ? this.throttle * A.maxThrust : 0;
+            if (this.stalled)
+                cl = Math.sign(alpha) * A.clAlpha * A.stall * Math.max(0.15, 1 - (a - A.stall) * 5);
+            const liftMag = q * cl;
+            // Drag grows with lift; a stalled wing and a sideways nose are like an open hand in the wind.
+            const dragMag = q * (A.cd0 + A.kInduced * cl * cl + (this.stalled ? A.cd0 * 2 : 0) + 4 * A.cd0 * beta * beta);
+            const slip = A.fin * v * Math.sin(beta) * 0.5; // the tail's side force: the path follows the nose round
+            const thrustMag = this.throttle * A.maxThrust;
+            this.load = liftMag / PA.GRAVITY_M;
+            const f = noseFrom(V0, U0, R0, alpha, beta);
             this.thrust = [f[0] * thrustMag, f[1] * thrustMag];
-            this.lift = [lx * liftMag, ly * liftMag];
-            this.drag = [-ux0 * dragMag, -uy0 * dragMag];
+            this.lift = [U0[0] * liftMag, U0[1] * liftMag];
+            this.drag = [-V0[0] * dragMag, -V0[1] * dragMag];
             this.weight = [0, -A.mass * PA.GRAVITY_M];
-            const ax = f[0] * thrustMag + lx * liftMag - ux0 * dragMag;
-            const ay = f[1] * thrustMag + ly * liftMag - uy0 * dragMag - A.mass * PA.GRAVITY_M;
-            const az = f[2] * thrustMag + lz * liftMag - uz0 * dragMag;
-            // The fin: the velocity's sideways part (across the nose, level) is pulled back, so the
-            // plane goes where it points instead of sliding on.
-            let sx = 0, sz = 0;
-            if (this.engine && A.fin > 0) {
-                const hn = Math.hypot(f[0], f[2]) || 1;
-                const nx = f[0] / hn, nz = f[2] / hn;
-                const side = this.VX * nz - this.VZ * nx; // sideways speed, + to the nose's right-hand side
-                sx = -A.fin * side * nz;
-                sz = A.fin * side * nx;
-            }
-            this.VX += (ax + sx) * dt;
-            this.VY += ay * dt;
-            this.VZ += (az + sz) * dt;
+            this.VX += (f[0] * thrustMag + U0[0] * liftMag - V0[0] * dragMag + R0[0] * slip) * dt;
+            this.VY += (f[1] * thrustMag + U0[1] * liftMag - V0[1] * dragMag + R0[1] * slip - A.mass * PA.GRAVITY_M) * dt;
+            this.VZ += (f[2] * thrustMag + U0[2] * liftMag - V0[2] * dragMag + R0[2] * slip) * dt;
+            // The nose rides on the new path, at the same angles: this is what keeps the two together.
+            const vh1 = Math.hypot(this.VX, this.VZ);
+            const g1 = Math.atan2(this.VY, vh1), t1 = vh1 > 0.5 ? Math.atan2(this.VX, this.VZ) : track;
+            const V1 = nose(g1, t1), U1 = upVector(g1, t1, this.bank);
+            const n = noseFrom(V1, U1, cross(U1, V1), alpha, beta);
+            this.pitch = Math.max(-A.maxPitch, Math.min(A.maxPitch, Math.asin(clamp1(n[1]))));
+            const heading = Math.atan2(n[0], n[2]);
+            this.yaw += Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw)); // keeps counting past a full turn
             // Move along the velocity.
             this.X += this.VX * dt;
             this.Z += this.VZ * dt;
@@ -2581,9 +2602,21 @@ var PA;
         }
     }
     PA.Aircraft = Aircraft;
-    // The nose, as a unit vector (east, up, north), for a pitch, heading and bank.
-    function nose(pitch, yaw, bank) {
+    // A direction as a unit vector (east, up, north), from its angle above the horizon and its heading.
+    function nose(pitch, yaw) {
         return [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+    }
+    // The nose, from the path's own axes: alpha above it (toward the top of the wings), beta to its right.
+    function noseFrom(V, U, R, alpha, beta) {
+        const ca = Math.cos(alpha) * Math.cos(beta), sa = Math.sin(alpha) * Math.cos(beta), sb = Math.sin(beta);
+        return [V[0] * ca + U[0] * sa + R[0] * sb, V[1] * ca + U[1] * sa + R[1] * sb, V[2] * ca + U[2] * sa + R[2] * sb];
+    }
+    function dot(a, b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+    // Up × forward = right (east, up, north axes).
+    function cross(a, b) {
+        return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     }
     // The top of the wings: the nose's up direction, turned by the bank.
     function upVector(pitch, yaw, bank) {
@@ -2592,6 +2625,11 @@ var PA;
         const r0 = [Math.cos(yaw), 0, -Math.sin(yaw)]; // right, level
         const cb = Math.cos(bank), sb = Math.sin(bank);
         return [u0[0] * cb + r0[0] * sb, u0[1] * cb + r0[1] * sb, u0[2] * cb + r0[2] * sb];
+    }
+    // Half a push gives about two thirds of the bank: a shallow bank hardly turns, so the middle of
+    // the stick has to reach the useful part (45 to 60 degrees) early.
+    function easeBank(s) {
+        return 1.5 * s - 0.5 * s * s * s;
     }
     function clamp01(v) {
         return Math.max(0, Math.min(1, v));
@@ -3234,12 +3272,16 @@ var PA;
     const ENEMY_MISSILE_RANGE = 1000;
     const ENEMY_MISSILE_COOL = 7;
     const BREAK_TURN = 0.6; // a yaw this hard, held this long, breaks the enemy's lock
+    const BREAK_LOAD = 2.5; // or this many g, in a bank
     const BREAK_TIME = 0.6;
     const TAG_ARROW_DELAY = 0.5; // seconds the red arrow to the launcher lags behind
     const CHAFF_LIFE = 4;
     const CHAFF_DECOY_RANGE = 320;
     const FLOOR = 30;
     const FLOOR_MIN = 8;
+    const PATH_CLEAR = 18; // metres the path ahead must stay above the ground
+    const LOOK_AHEAD = 3; // seconds of path checked in level flight (hills)
+    const PULL_OUT = 34; // m/s²: the pull the floor counts on (about 3.5 g)
     const AIR_RANGE = 900;
     const GROUND_RANGE = 700;
     const FIGHTER_SPEED = 120;
@@ -3449,6 +3491,7 @@ var PA;
             return PA.lightAt(this.clock);
         }
         update(dtIn) {
+            var _a;
             if (this.paused)
                 return;
             const dt = Math.min(dtIn, 1 / 30);
@@ -3486,6 +3529,7 @@ var PA;
                 pitch: clamp(this.axes.pitch),
                 yaw: clamp(this.axes.yaw),
                 throttle: jet ? (this.held.boost ? 1 : this.throttleSet) : 0,
+                rudder: jet ? clamp((_a = this.axes.rudder) !== null && _a !== void 0 ? _a : 0) : 0,
             };
             this.plane.assist = this.settings.flightHelp === 1;
             this.floorActive = false;
@@ -3707,13 +3751,28 @@ var PA;
         applyFloor(pilot) {
             const p = this.plane;
             const agl = p.h - PA.groundAt(p.X, p.Z);
-            if (agl < FLOOR && p.vy < 0) {
-                this.floorActive = true;
-                const strength = Math.min(1, (FLOOR - agl) / (FLOOR - FLOOR_MIN));
-                pilot.pitch = Math.max(pilot.pitch, 0.35 + 0.65 * strength);
-                if (agl < FLOOR_MIN)
-                    p.vy = Math.max(p.vy, 0);
+            let strength = agl < FLOOR && p.vy < 0 ? 0.35 + 0.65 * Math.min(1, (FLOOR - agl) / (FLOOR - FLOOR_MIN)) : 0;
+            // Look along the flight path, as far ahead as the pull-out takes: a dive needs an early start,
+            // and so does a hill in the way.
+            const steep = Math.max(0, -Math.atan2(p.vy, Math.max(1, p.vx)));
+            const look = Math.max(LOOK_AHEAD, 1 + steep * p.speed / PULL_OUT);
+            const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+            for (let i = 1; i <= 5; i++) {
+                const t = (look * i) / 5;
+                const clear = p.h + p.vy * t - PA.groundAt(p.X + p.vx * sinY * t, p.Z + p.vx * cosY * t);
+                if (clear < PATH_CLEAR)
+                    strength = Math.max(strength, Math.min(1, 0.4 + (PATH_CLEAR - clear) / 40));
             }
+            if (strength <= 0)
+                return;
+            this.floorActive = true;
+            // Wings level first, then up: a pull in a steep bank only turns.
+            p.assist = true;
+            pilot.yaw *= 1 - strength;
+            pilot.rudder = 0;
+            pilot.pitch = Math.max(pilot.pitch, strength);
+            if (agl < FLOOR_MIN)
+                p.vy = Math.max(p.vy, 0);
         }
         // Downed (normal mode): the plane blinks once, then carries on with full health.
         crash() {
@@ -4322,7 +4381,9 @@ var PA;
                 active = true;
                 nearest = Math.min(nearest, Math.hypot(m.X - p.X, m.h - p.h, m.Z - p.Z));
             }
-            if (active && Math.abs(this.axes.yaw) > BREAK_TURN) {
+            // A hard turn is the stick well over, or a real pull in a steep bank.
+            const hard = Math.abs(this.axes.yaw) > BREAK_TURN || (p.load > BREAK_LOAD && Math.abs(Math.sin(p.bank)) > 0.6);
+            if (active && hard) {
                 this.breakTimer += dt;
                 if (this.breakTimer > BREAK_TIME) {
                     for (const m of this.missiles)
@@ -6964,13 +7025,13 @@ var PA;
     }
     PA.radar = radar;
 })(PA || (PA = {}));
-// Boot: the page, the controls (drag or joystick, action buttons), the fading
+// Boot: the page, the controls (touch stick, fixed stick, rudder, throttle, keys, action buttons), the fading
 // settings gear, the HUD, the settings drawer, opt-in errors, and the frame loop.
 var PA;
 (function (PA) {
     const SETTINGS_KEY = 'pa_warthog.settings';
     const DEFAULTS = {
-        mode: 'glider', control: 'drag', view: 'chase', difficulty: 'felix', sound: 1,
+        mode: 'glider', control: 'drag', pullBack: 0, view: 'chase', difficulty: 'felix', sound: 1,
         volMusic: 20, volGun: 25, volTurn: 25, volWarn: 60,
         forces: 0, flightHelp: 1, safeFlight: 1, invincible: 0, graphics: 3, autoReload: 1,
         enemyWave: 1, allies: 1, showErrors: 0, droneKind: 'camera', stickMode: 'mode2',
@@ -6979,6 +7040,9 @@ var PA;
     const VIEW_ORDER = ['chase', 'top', 'cockpit'];
     const TUTORIAL_KEY = 'pa_warthog.tutorialSeen';
     const DEAD = 0.06; // a small dead zone around the centre
+    const STICK_REACH = 1.25; // the fixed stick is at full travel at 80% of its radius
+    const KEY_PRESS = 3.5; // how fast a held key moves the stick, in full travels per second
+    const KEY_RELEASE = 7;
     const GEAR_SECONDS = 2000; // the settings gear fades after this long untouched
     const $ = (id) => {
         const el = document.getElementById(id);
@@ -7016,8 +7080,9 @@ var PA;
     const sound = new PA.Sound();
     sound.enabled = settings.sound === 1;
     let game;
-    // Input sources. The one in use wins: drag, then joystick, then keys.
-    const keys = { up: false, down: false, left: false, right: false };
+    // Input sources. The one in use wins: the touch stick, then the fixed stick, then the keys.
+    const keys = { up: false, down: false, left: false, right: false, rudderL: false, rudderR: false };
+    let pedal = 0; // the on-screen rudder, -1 … 1
     let dragAxes = null;
     let stickAxes = null;
     let dragId = -1;
@@ -7231,12 +7296,8 @@ var PA;
         // The ring settings rebuild the same flight (same seed, score and supplies kept), so they show at once.
         if ((key === 'ringSize' || key === 'ringHeight') && game.settings.mode === 'jet')
             game.newFlight(game.seed, true, false);
-        if (key === 'control') {
-            dragAxes = null;
-            stickAxes = null;
-            dragId = -1;
-            stickId = -1;
-        }
+        if (key === 'control' || key === 'pullBack' || key === 'flightHelp')
+            releaseSticks();
     }
     function restart() {
         game.settings = settings;
@@ -7265,12 +7326,17 @@ var PA;
         KeyM: 'missile',
         KeyC: 'chaff',
         KeyV: 'view',
+        KeyQ: 'rudderL', KeyE: 'rudderR',
         KeyR: 'thrUp', KeyF: 'thrDown',
     };
+    // Typing in a box (a note, the sign-in) is not flying.
+    function typing(e) {
+        return e.target instanceof Element && !!e.target.closest('textarea, input:not([type="range"]):not([type="checkbox"])');
+    }
     function bindKeys() {
         window.addEventListener('keydown', e => {
             const k = keyMap[e.code];
-            if (!k)
+            if (!k || typing(e))
                 return;
             e.preventDefault();
             if (k === 'view') {
@@ -7303,10 +7369,9 @@ var PA;
                 keys[k] = false;
         });
         window.addEventListener('blur', () => {
-            keys.up = keys.down = keys.left = keys.right = false;
+            keys.up = keys.down = keys.left = keys.right = keys.rudderL = keys.rudderR = false;
             game.held.fire = game.held.boost = game.held.missile = false;
-            dragAxes = null;
-            stickAxes = null;
+            releaseSticks();
         });
     }
     // The camera views in turn: chase, top-down, cockpit (also the V key).
@@ -7316,65 +7381,96 @@ var PA;
         saveSettings();
         renderSettings();
     }
-    // ---- Drag relative to the centre of the screen ------------------------
-    const IGNORE = '.actions, .stick, .throttle, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
-    function stickCurve(v) {
-        return Math.sign(v) * Math.pow(Math.abs(v), 1.25);
-    }
+    const IGNORE = '.actions, .stick, .throttle, .rudder, .pad, #gear, .gearHot, .drawer, .errorsPanel, .tutorial, button, input, label';
+    // The dead zone around the centre, for the drone's pads.
     function dz(v) {
         if (Math.abs(v) < DEAD)
             return 0;
         return Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD);
     }
-    function axesFromPoint(x, y) {
-        const nx = Math.max(-1, Math.min(1, (x - window.innerWidth / 2) / (window.innerWidth / 2)));
-        const ny = Math.max(-1, Math.min(1, (y - window.innerHeight / 2) / (window.innerHeight / 2)));
-        return { yaw: dz(nx), pitch: dz(-ny) };
+    // The stick's lean (-1 … 1 each way, + right and + down the screen) as what the plane is asked to do.
+    // How the bank answers the stick is shaped in one place, flight.ts, not here.
+    function axesFromLean(dx, dy) {
+        const reach = (v) => dz(Math.max(-1, Math.min(1, v)));
+        return { yaw: reach(dx), pitch: reach(settings.pullBack === 1 ? dy : -dy) };
     }
+    // ---- Touch stick: it appears under the finger, anywhere on the view -----
+    // Where the finger lands is the centre, so a touch never jerks the plane. Past the edge the
+    // centre trails along behind the finger, so turning back answers at once.
     function bindDrag() {
         const play = $('play');
+        const ring = $('float');
+        const knob = $('floatKnob');
+        let ox = 0, oy = 0;
+        const radius = () => Math.max(56, Math.min(120, Math.min(window.innerWidth, window.innerHeight) * 0.16));
+        const move = (e) => {
+            const r = radius();
+            ox = Math.max(e.clientX - r, Math.min(e.clientX + r, ox));
+            oy = Math.max(e.clientY - r, Math.min(e.clientY + r, oy));
+            const dx = e.clientX - ox, dy = e.clientY - oy;
+            dragAxes = axesFromLean(dx / r, dy / r);
+            ring.style.width = ring.style.height = 2 * r + 'px';
+            ring.style.transform = `translate(${ox - r}px, ${oy - r}px)`;
+            knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        };
         play.addEventListener('pointerdown', e => {
-            if (settings.control !== 'drag' || settings.mode === 'drone')
+            if (settings.control !== 'drag' || settings.mode === 'drone' || dragId !== -1)
                 return;
             if (e.target.closest(IGNORE))
                 return;
             sound.unlock();
             dragId = e.pointerId;
             capture(play, e.pointerId);
-            dragAxes = axesFromPoint(e.clientX, e.clientY);
+            ox = e.clientX;
+            oy = e.clientY;
+            move(e);
+            ring.hidden = false;
         });
         play.addEventListener('pointermove', e => {
             if (e.pointerId === dragId)
-                dragAxes = axesFromPoint(e.clientX, e.clientY);
+                move(e);
         });
         const end = (e) => {
-            if (e.pointerId === dragId) {
-                dragId = -1;
-                dragAxes = null;
-            }
+            if (e.pointerId !== dragId)
+                return;
+            dragId = -1;
+            dragAxes = null;
+            ring.hidden = true;
         };
         play.addEventListener('pointerup', end);
         play.addEventListener('pointercancel', end);
     }
-    // ---- Joystick (lower left) --------------------------------------------
+    // Lets go of every stick and pedal (finger up, a new steering setting, or the window losing focus).
+    function releaseSticks() {
+        dragAxes = null;
+        stickAxes = null;
+        dragId = -1;
+        stickId = -1;
+        pedal = 0;
+        $('float').hidden = true;
+        $('knob').style.transform = '';
+        $('rudderKnob').style.transform = '';
+    }
+    // ---- Fixed stick (lower left) -----------------------------------------
     function bindStick() {
         const stick = $('stick');
         const knob = $('knob');
         const move = (e) => {
             const r = stick.getBoundingClientRect();
-            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
             const radius = r.width / 2;
-            let dx = (e.clientX - cx) / radius, dy = (e.clientY - cy) / radius;
+            let dx = (e.clientX - r.left - radius) / radius, dy = (e.clientY - r.top - radius) / radius;
             const len = Math.hypot(dx, dy);
             if (len > 1) {
                 dx /= len;
                 dy /= len;
             }
             knob.style.transform = `translate(${dx * radius * 0.6}px, ${dy * radius * 0.6}px)`;
-            // The joystick has a curve: small moves are gentle, a full push is still full.
-            stickAxes = { yaw: stickCurve(dz(dx)), pitch: stickCurve(dz(-dy)) };
+            // Full travel a little inside the rim, so a corner gives nearly full bank and full pull together.
+            stickAxes = axesFromLean(dx * STICK_REACH, dy * STICK_REACH);
         };
         stick.addEventListener('pointerdown', e => {
+            if (stickId !== -1)
+                return;
             sound.unlock();
             stickId = e.pointerId;
             capture(stick, e.pointerId);
@@ -7393,6 +7489,36 @@ var PA;
         };
         stick.addEventListener('pointerup', end);
         stick.addEventListener('pointercancel', end);
+    }
+    // ---- Rudder pedals (jet with the flight helper off; Q and E on a keyboard) ---
+    function bindRudder() {
+        const bar = $('rudder');
+        const knob = $('rudderKnob');
+        let id = -1;
+        const move = (e) => {
+            const r = bar.getBoundingClientRect();
+            const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2)));
+            pedal = dz(x);
+            knob.style.transform = `translateX(${x * r.width * 0.36}px)`;
+        };
+        bar.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            sound.unlock();
+            id = e.pointerId;
+            capture(bar, e.pointerId);
+            move(e);
+        });
+        bar.addEventListener('pointermove', e => { if (e.pointerId === id)
+            move(e); });
+        const end = (e) => {
+            if (e.pointerId !== id)
+                return;
+            id = -1;
+            pedal = 0;
+            knob.style.transform = '';
+        };
+        bar.addEventListener('pointerup', end);
+        bar.addEventListener('pointercancel', end);
     }
     // ---- Throttle lever (jet with the flight helper off) -------------------
     function setThrottle(v) {
@@ -7621,7 +7747,7 @@ var PA;
             return 'Race: keep the lit gate in the middle of the screen.';
         if (p.vy < -2 && p.h - PA.groundAt(p.X, p.Z) < 25)
             return 'Losing height: nose up or hold BOOST.';
-        return 'Drag from the middle to steer. FIRE the gun, MISSILE for a target ahead.';
+        return settings.flightHelp === 1 ? 'Lean left or right to turn. Let go and the plane levels itself.' : 'Roll, then pull to turn. Roll back to straighten up.';
     }
     function overlay() {
         const g = game;
@@ -7831,14 +7957,19 @@ var PA;
         }, { once: true });
     }
     // ---- Frame loop -------------------------------------------------------
-    function resolveAxes() {
-        if (dragAxes)
-            return dragAxes;
-        if (stickAxes)
-            return stickAxes;
-        const yaw = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-        const pitch = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-        return { yaw, pitch };
+    // A key is all or nothing, so the keyboard's stick moves over a short time instead of jumping:
+    // a tap is a nudge, a hold is full travel. Letting go is quicker.
+    const keyStick = { x: 0, y: 0, r: 0 };
+    function easeKey(now, want, dt) {
+        const step = (want === 0 || want * now < 0 ? KEY_RELEASE : KEY_PRESS) * dt;
+        return now + Math.max(-step, Math.min(step, want - now));
+    }
+    function resolveAxes(dt) {
+        keyStick.x = easeKey(keyStick.x, (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dt);
+        keyStick.y = easeKey(keyStick.y, (keys.down ? 1 : 0) - (keys.up ? 1 : 0), dt);
+        keyStick.r = easeKey(keyStick.r, (keys.rudderR ? 1 : 0) - (keys.rudderL ? 1 : 0), dt);
+        const stick = dragAxes || stickAxes || { yaw: keyStick.x, pitch: settings.pullBack === 1 ? keyStick.y : -keyStick.y };
+        return { ...stick, rudder: pedal || keyStick.r };
     }
     let last = 0;
     let hudTimer = 0;
@@ -7863,7 +7994,7 @@ var PA;
         const dt = last ? (now - last) / 1000 : 0;
         last = now;
         try {
-            game.axes = resolveAxes();
+            game.axes = resolveAxes(dt);
             if (settings.mode === 'drone')
                 game.pads = resolvePads(dt);
             game.update(dt);
@@ -7874,7 +8005,7 @@ var PA;
             const rc = $('radar').getContext('2d');
             if (rc)
                 PA.radar(rc, game, 150);
-            sound.setFlight(game.held.boost, game.phase === 'flying' && game.settings.mode === 'jet', Math.abs(game.axes.yaw));
+            sound.setFlight(game.held.boost, game.phase === 'flying' && game.settings.mode === 'jet', (game.plane.load - 1) / 4);
             hudTimer += dt;
             if (hudTimer > 0.1) {
                 hudTimer = 0;
@@ -7930,6 +8061,7 @@ var PA;
         showTutorial();
         bindDrag();
         bindStick();
+        bindRudder();
         bindThrottle();
         bindPads();
         bindActions();

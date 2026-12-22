@@ -185,3 +185,10 @@
 - **Give every unit a target list, not just a gun.** `canHit(attacker, target)` decides what each kind may shoot: flak, SAM and searchlights only the plane; tanks the ground and boats but never ships; bunkers the ground and boats; ships ships, boats and shore positions but not tanks inland; river boats the bank too. Strengths and weaknesses then come from the layout, and a test pins each row.
 - **One rule in one place.** The reach check that picks a target and the support check both read `canHit`, so no unit can lock on to something it should not fire at.
 - **Balance numbers move with the rule.** Plane-only searchlights made Night Raid quicker (6 of 6, about 67 s instead of 370 s); the other levels did not move, so the harness shows which change did what.
+
+## 2026-12-22 (round 28, flight controls)
+
+- **When controls feel wrong, fly a script first.** Printing bank, path and height for "hold right 3 s, let go" showed the plane rolling over and diving in. Three rounds of stick curves had tuned the input while the fault was in the model.
+- **Keep the nose tied to the path.** A nose that turns on its own, with the path catching up, parts by up to 80°. Set the angle of attack against the path instead, and the two cannot come apart.
+- **A touch stick has no spring to feel.** Rate control (hold = keep rolling) needs a hand that knows where centre is. On glass, let the position set the bank, and let go to level.
+- **Test the feel as numbers:** never past the bank limit, level soon after letting go, a pull tightens the turn, left mirrors right.

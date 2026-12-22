@@ -196,3 +196,9 @@ A browser 2.5D pixel-art flight game, built small enough to read, so Jimmy can s
 - 0.33 (convo v0.29–v0.30): five more theatres as levels 16–20 (desert convoy, mountain pass, river crossing, night raid, harbour escort), and the free-for-all (21) holds all eight. `src/theatres.ts` holds each theatre's ground in local metres from its origin, and zones fade into the countryside over 400 m. `battle.ts` has the convoy and raid kinds and unarmed movement along routes.
 - Open: night raid is lost to the waves without the plane's help (balance after a play-test); island sea reads pale at range (fog); free-for-all spawns countryside bases along the route; battle levels are jet only.
 
+## Round 28 (convo v0.31, 0.38): flight controls rebuilt
+
+- New control law in `src/flight.ts`, touch stick under the finger, pull-back setting, rudder, safe flight that looks ahead. See `schematic.md`, "Flight controls (0.38)".
+- Checks: `npm test` (sections 51 and 52 are new); browser with touch and keys at iPad and phone sizes, no errors.
+- Not verified: the feel on a real iPad; difficulty of the fights with the tighter turn.
+- Graphics audit: filed as GitHub issues, not built.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Paper Airplanes × A-10 Warthog</title>
-  <link rel="stylesheet" href="css/app.css?v=0.37">
+  <link rel="stylesheet" href="css/app.css?v=0.38">
 </head>
 <body>
   <main class="play" id="play">
@@ -42,7 +42,8 @@
 
     <div class="tutorial" id="tutorial" hidden>
       <h2>Fly the A-10</h2>
-      <p>Drag from the middle to climb, dive and turn.</p>
+      <p>Put a finger anywhere and slide it: that is your stick. Sideways turns, up climbs, down dives.</p>
+      <p>Let go and the plane flies straight and level by itself.</p>
       <p>FIRE shoots the gun. MISSILE locks on to a target ahead.</p>
       <p>BOOST for speed. Press V (or the view in ⚙️) to change the camera.</p>
       <p class="tap">Tap to start</p>
@@ -72,7 +73,11 @@
     <p class="raceBar" id="raceBar" hidden></p>
     <p class="countdown" id="countdown" hidden></p>
 
-    <div class="stick" id="stick" aria-label="Joystick">
+    <div class="float" id="float" aria-hidden="true" hidden><div class="knob" id="floatKnob"></div></div>
+
+    <div class="rudder" id="rudder" aria-label="Rudder"><span class="rudderLabel">rudder</span><div class="rudderKnob" id="rudderKnob"></div></div>
+
+    <div class="stick" id="stick" aria-label="Flight stick">
       <div class="knob" id="knob"></div>
     </div>
   </main>
@@ -86,7 +91,7 @@
       <button class="mini" id="closeDrawer" type="button" aria-label="Close">✖</button>
     </div>
 
-    <p class="intro">Fly the A-10 jet, or a paper glider through the rings, over a living world. Drag from the middle to steer, hold FIRE, MISSILE or CHAFF to act, and this panel pauses the game.</p>
+    <p class="intro">Fly the A-10 jet, or a paper glider through the rings, over a living world. Slide a finger anywhere to steer, hold FIRE, MISSILE or CHAFF to act, and this panel pauses the game.</p>
 
     <details class="group">
       <summary>🎮 Controls (toggles)</summary>
@@ -142,10 +147,18 @@
             <div class="setting">
               <label>Steering</label>
               <div class="seg" data-key="control">
-                <button type="button" data-v="drag">Drag from the middle</button>
-                <button type="button" data-v="stick">Joystick</button>
+                <button type="button" data-v="drag">Touch anywhere</button>
+                <button type="button" data-v="stick">Fixed stick</button>
               </div>
-              <p class="hint">Drag: hold above the middle to climb, left of it to turn left. Joystick: a pad in the lower left.</p>
+              <p class="hint">Touch anywhere: the stick appears under your finger, and where you touch is its centre. Fixed stick: a pad in the lower left. Keys: arrows or W A S D, and Q and E for the rudder.</p>
+            </div>
+            <div class="setting">
+              <label>To climb</label>
+              <div class="seg" data-key="pullBack">
+                <button type="button" data-v="0">Push up</button>
+                <button type="button" data-v="1">Pull back (real plane)</button>
+              </div>
+              <p class="hint">A pilot pulls the stick back to climb and pushes it forward to dive. This sets the stick and the keys for the jet and the paper glider, not the drones.</p>
             </div>
             <button class="wide" id="restart" type="button">New flight</button>
 
@@ -161,7 +174,7 @@
           <button type="button" data-v="1">On</button>
           <button type="button" data-v="0">Off</button>
         </div>
-        <p class="hint">On: the nose stops short of a stall, and the engine adds power on its own when the plane slows below 100 knots, on top of the lever. Off: real flying, with the lever as your only power. The lever is always left of the buttons in the jet (or R and F keys). BOOST still gives full power. The paper glider keeps the stall guard.</p>
+        <p class="hint">On: leaning the stick sets how far the plane banks, and letting go brings it back to straight and level. It cannot stall or roll over, and the engine adds power when it slows below 250 knots. Off: a real stick. Sideways rolls and the bank stays, the nose drops in a turn unless you pull, too hard a pull stalls, the lever is your only power, and there is a rudder. The lever is always left of the buttons in the jet (or R and F keys). BOOST still gives full power. The paper glider always has the helper.</p>
       </div>
       <div class="setting">
         <label>Safe flight</label>
@@ -364,7 +377,7 @@
         takes the colour of what it meets: fields, towns, roads, lakes, the sea, the sun, far mountains. Then
         everything fades into the haze (<code>src/render.ts</code>).</p>
               <p><b>The flight</b> is in <code>src/flight.ts</code>: lift and drag grow with speed squared, lift
-        also grows with the angle of attack, and past about 15° the lift falls away (a stall).</p>
+        also grows with the angle of attack, and past about 19° the lift falls away (a stall). The stick asks the wing for lift, the lift bends the path, and the nose follows the path.</p>
               <p><b>Sound</b> is made from tones and noise in the page (<code>src/audio.ts</code>).</p>
               <p>Source is TypeScript in <code>src/</code>, compiled to <code>js/game.js</code>, which the page runs.</p>
             </div>
@@ -374,6 +387,6 @@
 
   <div class="errorsPanel" id="errorsPanel" hidden></div>
 
-  <script src="js/game.js?v=0.37"></script>
+  <script src="js/game.js?v=0.38"></script>
 </body>
 </html>
