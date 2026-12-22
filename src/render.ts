@@ -248,10 +248,12 @@ namespace PA {
   }
 
   function pack(r: number, g: number, b: number): number {
-    return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
+    return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) | 0;
   }
   // The fields at one point, smoothly between the stored grid corners. far picks the coarse grid.
-  let fWild = 0, fRegion = 0, fVar = 0, fHill = 0, fSlopeX = 0, fSlopeZ = 0;
+  // Kept in a typed array, so the numbers are not boxed on every pixel.
+  // Order: wild, region, var, hill, slopeX, slopeZ.
+  const FV = new Float64Array(6);
   function readFields(X: number, Z: number, far = false): void {
     const G = far ? FAR : NEAR;
     const d = G.data;
@@ -261,12 +263,12 @@ namespace PA {
     const a = gridCell(G, ix, iz), b = gridCell(G, ix + 1, iz);
     const c = gridCell(G, ix, iz + 1), e = gridCell(G, ix + 1, iz + 1);
     const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
-    fWild = d[a + F_WILD] * w00 + d[b + F_WILD] * w10 + d[c + F_WILD] * w01 + d[e + F_WILD] * w11;
-    fRegion = d[a + F_REGION] * w00 + d[b + F_REGION] * w10 + d[c + F_REGION] * w01 + d[e + F_REGION] * w11;
-    fVar = d[a + F_VAR] * w00 + d[b + F_VAR] * w10 + d[c + F_VAR] * w01 + d[e + F_VAR] * w11;
-    fHill = d[a + F_HILL] * w00 + d[b + F_HILL] * w10 + d[c + F_HILL] * w01 + d[e + F_HILL] * w11;
-    fSlopeX = d[a + F_SX] * w00 + d[b + F_SX] * w10 + d[c + F_SX] * w01 + d[e + F_SX] * w11;
-    fSlopeZ = d[a + F_SZ] * w00 + d[b + F_SZ] * w10 + d[c + F_SZ] * w01 + d[e + F_SZ] * w11;
+    FV[0] = d[a + F_WILD] * w00 + d[b + F_WILD] * w10 + d[c + F_WILD] * w01 + d[e + F_WILD] * w11;
+    FV[1] = d[a + F_REGION] * w00 + d[b + F_REGION] * w10 + d[c + F_REGION] * w01 + d[e + F_REGION] * w11;
+    FV[2] = d[a + F_VAR] * w00 + d[b + F_VAR] * w10 + d[c + F_VAR] * w01 + d[e + F_VAR] * w11;
+    FV[3] = d[a + F_HILL] * w00 + d[b + F_HILL] * w10 + d[c + F_HILL] * w01 + d[e + F_HILL] * w11;
+    FV[4] = d[a + F_SX] * w00 + d[b + F_SX] * w10 + d[c + F_SX] * w01 + d[e + F_SX] * w11;
+    FV[5] = d[a + F_SZ] * w00 + d[b + F_SZ] * w10 + d[c + F_SZ] * w01 + d[e + F_SZ] * w11;
   }
 
   function mod(a: number, n: number): number {
@@ -349,6 +351,7 @@ namespace PA {
     const fog = fogAt(dist);
     if (fog > 0.985) return pack(L.horizon[0], L.horizon[1], L.horizon[2]);
     readFields(X, Z, dist > FAR_FIELDS || simpleLook);
+    const fWild = FV[0], fRegion = FV[1], fVar = FV[2], fHill = FV[3], fSlopeX = FV[4], fSlopeZ = FV[5];
     const near = Math.max(0, 1 - dist / DETAIL_NEAR);
     let r = 0, g = 0, b = 0;
     let water = false;
@@ -613,7 +616,7 @@ namespace PA {
           const passes = tt * len > HAZE_END ? 0 : hillPasses;
           for (let k = 0; k < passes; k++) {
             readFields(c.px + tt * dx, c.pz + tt * dz, tt * len > FAR_FIELDS || simpleLook);
-            tt = Math.max(1, (fHill - camY) / dy);
+            tt = Math.max(1, (FV[3] - camY) / dy);
           }
           const dist = tt * len;
           if ((x & 1) === 1 && (halfGround || dist > FAR_LOD)) { bg32[row + x] = prev; continue; }
@@ -762,58 +765,71 @@ namespace PA {
     return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * edge;
   }
 
-  // The share of the sun's light the low and middle layers take from ground point (X, Z).
-  function cloudShadowAt(X: number, Z: number): number {
+  // The sun's ground direction and the shadow offsets of the low and middle layers. Both depend
+  // only on the sun, so they are worked out once a frame (setCloudShadow), not per pixel.
+  const SUNH = new Float64Array(2);
+  const CS = new Float64Array(4);   // (X, Z) offset of layer 0, then of layer 1
+  function setCloudShadow(): void {
     const el = Math.max(2, L.el) * Math.PI / 180;
     const hz = Math.hypot(L.sun[0], L.sun[2]) || 1;
-    let clear = 1;
+    SUNH[0] = L.sun[0] / hz; SUNH[1] = L.sun[2] / hz;
     for (let li = 0; li < 2; li++) {
-      const l = CLOUD_LAYERS[li];
-      const reach = l.base / Math.tan(el);
-      const d = cloudAt(li, X + (L.sun[0] / hz) * reach, Z + (L.sun[2] / hz) * reach);
-      clear *= 1 - Math.min(0.7, d * 0.7) * l.alpha;
+      const reach = CLOUD_LAYERS[li].base / Math.tan(el);
+      CS[li * 2] = SUNH[0] * reach; CS[li * 2 + 1] = SUNH[1] * reach;
     }
+  }
+
+  // The share of the sun's light the low and middle layers take from ground point (X, Z).
+  function cloudShadowAt(X: number, Z: number): number {
+    const d0 = cloudAt(0, X + CS[0], Z + CS[1]), d1 = cloudAt(1, X + CS[2], Z + CS[3]);
+    if (d0 === 0 && d1 === 0) return 0;
+    let clear = 1;
+    clear *= 1 - Math.min(0.7, d0 * 0.7) * CLOUD_LAYERS[0].alpha;
+    clear *= 1 - Math.min(0.7, d1 * 0.7) * CLOUD_LAYERS[1].alpha;
     return 1 - clear;
   }
 
-  // The colour of a layer's cloud at a point with density d: the top is bright and sun-lit, the
-  // underside is in the deck's own shade, with a little sun at its edges.
-  function cloudColour(li: number, fromAbove: boolean, x: number, z: number, d: number): [number, number, number] {
-    const hz = Math.hypot(L.sun[0], L.sun[2]) || 1;
-    const d2 = cloudAt(li, x + (L.sun[0] / hz) * 90, z + (L.sun[2] / hz) * 90);
-    const storm = WX.storm;
-    const shade = [0, 1, 2].map(k => L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm));
-    const lift = [0, 1, 2].map(k => (L.sunCol[k] + 255) / 2);
+  // The colour of a layer's cloud at a point with density d, written to CC: the top is bright and
+  // sun-lit, the underside is in the deck's own shade, with a little sun at its edges.
+  const CC = new Float64Array(3);
+  function cloudColour(li: number, fromAbove: boolean, x: number, z: number, d: number): void {
+    const storm = WX.storm, dim = 1 - 0.3 * storm;
     if (fromAbove) {
       // The top: the sun's colour, lifted toward white, and a little shade where the cloud thins.
       const bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
       const edge = Math.min(1, d * 2);
-      return [0, 1, 2].map(k => (lift[k] * bright) * edge + shade[k] * (1 - edge)) as [number, number, number];
+      for (let k = 0; k < 3; k++) CC[k] = ((L.sunCol[k] + 255) / 2 * bright) * edge + L.ambient[k] * 255 * 0.9 * dim * (1 - edge);
+      return;
     }
     // The underside: the sun gets through only at the edges.
+    const d2 = cloudAt(li, x + SUNH[0] * 90, z + SUNH[1] * 90);
     const through = Math.exp(-(d * 2.2 + d2 * 1.4)) * L.direct;
-    return [0, 1, 2].map(k => shade[k] + (lift[k] - shade[k]) * through * 0.45) as [number, number, number];
+    for (let k = 0; k < 3; k++) {
+      const sh = L.ambient[k] * 255 * 0.9 * dim;
+      CC[k] = sh + ((L.sunCol[k] + 255) / 2 - sh) * through * 0.45;
+    }
   }
 
   // Every cloud layer a sky ray meets, composited from the farthest to the nearest over the sky colour.
+  // The layers are stacked in height, so looking up the farthest is the highest and looking down
+  // it is the lowest: no sort is needed.
   function skyClouds(px: number, py: number, pz: number, dx: number, dy: number, dz: number, col: number, maxT = Infinity): number {
     if (Math.abs(dy) < 0.02) return col;
-    const hits: [number, number, number][] = [];   // [distance, layer, density]
-    CLOUD_LAYERS.forEach((l, li) => {
-      if ((l.base - py) * dy <= 0) return;   // this layer is not in this direction
-      const t = (l.base - py) / dy;
-      if (t >= maxT) return;                 // behind the ground that is being drawn
-      const d = cloudAt(li, px + dx * t, pz + dz * t);
-      if (d > 0.02) hits.push([t, li, d]);
-    });
-    hits.sort((a, b) => b[0] - a[0]);
-    for (const [t, li, d] of hits) {
+    const n = CLOUD_LAYERS.length;
+    for (let q = 0; q < n; q++) {
+      const li = dy > 0 ? n - 1 - q : q;
       const l = CLOUD_LAYERS[li];
+      if ((l.base - py) * dy <= 0) continue;   // this layer is not in this direction
+      const t = (l.base - py) / dy;
+      if (t >= maxT) continue;                 // behind the ground that is being drawn
+      const d = cloudAt(li, px + dx * t, pz + dz * t);
+      if (d <= 0.02) continue;
       const far = 1 - smooth01((t - l.fadeFrom) / (l.fadeFrom * 2.5));
       const a = Math.min(0.95, d * 2.2 * l.alpha) * far;
       if (a <= 0.01) continue;
-      const c = cloudColour(li, py > l.base, px + dx * t, pz + dz * t, d);
-      col = blendPacked(col, c, a);
+      cloudColour(li, py > l.base, px + dx * t, pz + dz * t, d);
+      const r0 = col & 255, g0 = (col >>> 8) & 255, b0 = (col >>> 16) & 255;
+      col = pack(r0 + (CC[0] - r0) * a, g0 + (CC[1] - g0) * a, b0 + (CC[2] - b0) * a);
     }
     return col;
   }
@@ -821,11 +837,6 @@ namespace PA {
   function smooth01(v: number): number {
     const x = Math.max(0, Math.min(1, v));
     return x * x * (3 - 2 * x);
-  }
-
-  function blendPacked(col: number, c: [number, number, number], a: number): number {
-    const r0 = col & 255, g0 = (col >>> 8) & 255, b0 = (col >>> 16) & 255;
-    return pack(r0 + (c[0] - r0) * a, g0 + (c[1] - g0) * a, b0 + (c[2] - b0) * a);
   }
 
   // ---- 3. Objects ---------------------------------------------------------------------
@@ -1715,6 +1726,7 @@ namespace PA {
     const c = makeCam(g);
     setLight(g);
     updateClouds(g.time, c.px, c.pz);
+    setCloudShadow();
     paintBackground(ctx, g, c);
     const t1 = performance.now();
     // Everything from here is drawn in layout units (480×270), scaled up to the canvas.
