@@ -1722,12 +1722,15 @@ var PA;
     // Draw the stack. Far away it becomes a few layers, then a single dot.
     // Layout transforms: positions and sizes are in layout units (480×270); the canvas is RES times
     // that. A sprite sets its own matrix in layout units, and puts the layout scale back after itself.
+    // While a cached stack is being built, the layout scale is 1 (the stack is drawn at device size).
+    let layoutScale = PA.RES;
     function setLayout(ctx, a, b, c, d, e, f) {
-        ctx.setTransform(a * PA.RES, b * PA.RES, c * PA.RES, d * PA.RES, e * PA.RES, f * PA.RES);
+        const k = layoutScale;
+        ctx.setTransform(a * k, b * k, c * k, d * k, e * k, f * k);
     }
     PA.setLayout = setLayout;
     function resetLayout(ctx) {
-        ctx.setTransform(PA.RES, 0, 0, PA.RES, 0, 0);
+        ctx.setTransform(layoutScale, 0, 0, layoutScale, 0, 0);
     }
     PA.resetLayout = resetLayout;
     function drawModel(ctx, m, p) {
@@ -1788,7 +1791,7 @@ var PA;
                 drawModel(ctx, m, p);
                 return;
             }
-            const px = Math.pow(1.1, pb);
+            const px = Math.pow(1.1, pb) * PA.RES; // device pixels per voxel
             const q = { sx: 0, sy: 0, px, yaw: yb * (Math.PI / 2), elev: eb * 0.05, roll: 0 };
             const f = frame(m, q);
             let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -1826,11 +1829,14 @@ var PA;
             const ox = Math.ceil(-x0) + 2, oy = Math.ceil(-y0 + lift) + 2;
             q.sx = ox;
             q.sy = oy;
+            layoutScale = 1; // the image is already in device pixels
             drawModel(g, m, q);
+            layoutScale = PA.RES;
             e = { img, cls, ox, oy, px, lift };
             stackCache.set(key, e);
         }
-        // Place it: scale to the exact size, turn by the roll, and lean the top by the sway.
+        // Place it: scale to the exact size (the image is in device pixels, one layout unit is RES of them),
+        // turn by the roll, and lean the top by the sway.
         const s = p.px / e.px;
         const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
         const lean = e.lift > 1 ? -(p.sway || 0) / (e.lift * s) : 0; // sideways per pixel of height
@@ -5756,6 +5762,7 @@ var PA;
             bg32 = new Uint32Array(bg.data.buffer);
         }
         const t = g.time;
+        cloudLight();
         const camY = Math.max(1, c.py);
         const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
         const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
@@ -5947,23 +5954,40 @@ var PA;
         }
         return 1 - clear;
     }
-    // The colour of a layer's cloud at a point with density d: the top is bright and sun-lit, the
-    // underside is in the deck's own shade, with a little sun at its edges.
-    function cloudColour(li, fromAbove, x, z, d) {
+    // The cloud light for this frame, worked out once in paintBackground rather than at every pixel.
+    // shade: the deck's own shade; lift: the sun's colour lifted toward white; under: the underside's
+    // base colour; bright: how sun-lit the top is; sx, sz: the ground offset toward the sun.
+    // Underside: by day, with no storm, the shade is pulled toward pale grey; at dusk and in a storm it stays dark.
+    const CLOUD_GREY = [206, 212, 224];
+    const cloudLit = { shade: [0, 0, 0], lift: [0, 0, 0], under: [0, 0, 0], bright: 1, sx: 0, sz: 0 };
+    function cloudLight() {
         const hz = Math.hypot(L.sun[0], L.sun[2]) || 1;
-        const d2 = cloudAt(li, x + (L.sun[0] / hz) * 90, z + (L.sun[2] / hz) * 90);
         const storm = WX.storm;
-        const shade = [0, 1, 2].map(k => L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm));
-        const lift = [0, 1, 2].map(k => (L.sunCol[k] + 255) / 2);
+        // Daylight for the greying: full once the sun is 20 degrees up, none at 4 degrees (dusk keeps its purple-grey).
+        const day = smooth01((L.el - 4) / 16) * (1 - storm);
+        cloudLit.sx = (L.sun[0] / hz) * 90;
+        cloudLit.sz = (L.sun[2] / hz) * 90;
+        cloudLit.bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
+        for (let k = 0; k < 3; k++) {
+            const shade = L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm);
+            cloudLit.shade[k] = shade;
+            cloudLit.lift[k] = (L.sunCol[k] + 255) / 2;
+            cloudLit.under[k] = shade + (CLOUD_GREY[k] - shade) * 0.85 * day;
+        }
+    }
+    // The colour of a layer's cloud at a point with density d: the top is bright and sun-lit, the
+    // underside is its base colour (see cloudLight), with a little sun at its edges.
+    function cloudColour(li, fromAbove, x, z, d) {
+        const { shade, lift, under, bright } = cloudLit;
         if (fromAbove) {
             // The top: the sun's colour, lifted toward white, and a little shade where the cloud thins.
-            const bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
             const edge = Math.min(1, d * 2);
             return [0, 1, 2].map(k => (lift[k] * bright) * edge + shade[k] * (1 - edge));
         }
         // The underside: the sun gets through only at the edges.
+        const d2 = cloudAt(li, x + cloudLit.sx, z + cloudLit.sz);
         const through = Math.exp(-(d * 2.2 + d2 * 1.4)) * L.direct;
-        return [0, 1, 2].map(k => shade[k] + (lift[k] - shade[k]) * through * 0.45);
+        return [0, 1, 2].map(k => under[k] + (lift[k] - under[k]) * through * 0.45);
     }
     // Every cloud layer a sky ray meets, composited from the farthest to the nearest over the sky colour.
     function skyClouds(px, py, pz, dx, dy, dz, col, maxT = Infinity) {
@@ -7783,7 +7807,10 @@ var PA;
         $('score').textContent = String(g.score);
         $('kills').textContent = String(g.kills);
         $('hoops').textContent = g.mission.hoops.length ? g.hoopsPassed + ' / ' + g.mission.hoops.length : '—';
-        $('hull').style.width = Math.max(0, g.hull) + '%';
+        const hullLeft = Math.max(0, g.hull);
+        $('hull').style.width = hullLeft + '%';
+        // The colour follows how much is left (green, then amber, then red), so a full hull is green.
+        $('hull').className = hullLeft > 60 ? 'ok' : hullLeft > 30 ? 'mid' : 'low';
         const stock = g.missileStock;
         $('ammo').textContent = g.felix ? '∞' : String(Math.floor(g.ammo));
         $('chaff').textContent = g.felix ? '∞' : String(g.chaff);
