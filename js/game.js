@@ -4896,14 +4896,14 @@ var PA;
                     const g = 0.16 + this.rand() * 0.1;
                     const shade = Math.round(g * 255).toString(16).padStart(2, '0');
                     this.puffs.push({
-                        X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: 1.5,
+                        X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: PA.groundAt(w.X, w.Z) + 1.5,
                         vX: this.wind[0] * 0.5, vY: 3 + this.rand() * 2, vZ: this.wind[1] * 0.5,
                         life: 5, max: 5, color: '#' + shade + shade + shade, size: (2.2 + this.rand()) * w.size, kind: 'smoke',
                     });
                 }
                 if (w.age < WRECK_LIFE * 0.45 && this.rand() < dt * 9) {
                     this.puffs.push({
-                        X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: 0.8,
+                        X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: PA.groundAt(w.X, w.Z) + 0.8,
                         vX: 0, vY: 2.5 + this.rand() * 2, vZ: 0,
                         life: 0.6, max: 0.6, color: this.rand() < 0.5 ? '#ffb347' : '#ff7a3c', size: 1.2 * w.size, kind: 'fire',
                     });
@@ -6072,9 +6072,9 @@ var PA;
             add(modelOf(t), t.X, PA.altOf(t), t.Z, yaw, t.h !== undefined, t);
         }
         for (const w of g.wrecks)
-            add('wreck', w.X, 0, w.Z, w.X * 0.37, false, undefined, w.age);
+            add('wreck', w.X, PA.groundAt(w.X, w.Z), w.Z, w.X * 0.37, false, undefined, w.age);
         for (const b of g.bases)
-            add('flagpole', b.X, 0, b.Z, 0, false);
+            add('flagpole', b.X, PA.groundAt(b.X, b.Z), b.Z, 0, false);
         const CELL = 40;
         const ci = Math.floor(c.px / CELL), cj = Math.floor(c.pz / CELL);
         for (let i = ci - TREE_RANGE; i <= ci + TREE_RANGE; i++) {
@@ -6091,13 +6091,13 @@ var PA;
                             continue;
                         const v = PA.cellNoise(i, j, 53 + k);
                         const name = v < 0.5 ? 'tree0' : v < 0.75 ? 'tree1' : v < 0.85 ? 'tree2' : v < 0.93 ? 'tree3' : 'tree4';
-                        add(name, X, 0, Z, v * 6.28, false);
+                        add(name, X, PA.groundAt(X, Z), Z, v * 6.28, false);
                     }
                 }
                 else if (biome === 'town' && PA.cellNoise(i, j, 61) < 0.45) {
                     const v = PA.cellNoise(i, j, 67);
                     const name = v < 0.4 ? 'house1' : v < 0.7 ? 'house2' : v < 0.85 ? 'city1' : 'city';
-                    add(name, cx + 4, 0, cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
+                    add(name, cx + 4, PA.groundAt(cx + 4, cz + 4), cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 97) < 0.1) {
                     // A village: three or four houses close together, each turned a little differently.
@@ -6105,17 +6105,17 @@ var PA;
                         if (k === 3 && PA.cellNoise(i, j, 127) < 0.5)
                             break;
                         const hx = cx + (PA.cellNoise(i, j, 101 + k) - 0.5) * 26, hz = cz + (PA.cellNoise(i, j, 117 + k) - 0.5) * 26;
-                        add(PA.cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, 0, hz, PA.cellNoise(i, j, 137 + k) * 6.28, false);
+                        add(PA.cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, PA.groundAt(hx, hz), hz, PA.cellNoise(i, j, 137 + k) * 6.28, false);
                     }
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 89) < 0.035) {
-                    add('windmill', cx - 6, 0, cz + 3, PA.cellNoise(i, j, 91) * 6.28, false);
+                    add('windmill', cx - 6, PA.groundAt(cx - 6, cz + 3), cz + 3, PA.cellNoise(i, j, 91) * 6.28, false);
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 71) < 0.05) {
-                    add(PA.cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, 0, cz, PA.cellNoise(i, j, 79) * 6.28, false);
+                    add(PA.cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, PA.groundAt(cx, cz), cz, PA.cellNoise(i, j, 79) * 6.28, false);
                 }
                 else if ((biome === 'army' || biome === 'farm') && PA.cellNoise(i, j, 83) < 0.08) {
-                    add('tree4', cx + 7, 0, cz - 5, 0, false);
+                    add('tree4', cx + 7, PA.groundAt(cx + 7, cz - 5), cz - 5, 0, false);
                 }
             }
         }
@@ -6140,15 +6140,19 @@ var PA;
         if (!shadowsOn)
             return;
         const m = PA.model(name);
-        const lift = base + m.h * m.size * OBJECT_SCALE * 0.35;
+        // Height above the ground under the object, not above sea level: a hill lifts the object, not its shadow.
+        const above = Math.max(0, base - PA.groundAt(X, Z));
+        const lift = above + m.h * m.size * OBJECT_SCALE * 0.35;
         const sx = X + SHADOW_X * lift, sz = Z + SHADOW_Z * lift;
-        const pose = poseOf(c, m, sx, 0, sz, yaw);
+        // The shadow lies on the ground where it falls, which may be higher or lower than the object's.
+        const gs = PA.groundAt(sx, sz);
+        const pose = poseOf(c, m, sx, gs, sz, yaw);
         if (!pose)
             return;
-        pose.elev = Math.atan2(c.py, Math.hypot(sx - c.px, sz - c.pz));
+        pose.elev = Math.atan2(c.py - gs, Math.hypot(sx - c.px, sz - c.pz));
         const flat = { w: m.w, l: m.l, h: 1, size: m.size, slices: [silhouette(name)], top: 0, avg: 'rgba(24,30,46,0.3)' };
         const zc = (FOCAL * m.size * OBJECT_SCALE) / Math.max(0.001, pose.px);
-        ctx.globalAlpha = (base > 2 ? 0.16 : 0.26) * fogAlpha(zc);
+        ctx.globalAlpha = (above > 2 ? 0.16 : 0.26) * fogAlpha(zc);
         PA.drawModel(ctx, flat, pose);
         ctx.globalAlpha = 1;
     }
