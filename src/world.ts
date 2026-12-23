@@ -166,16 +166,29 @@ namespace PA {
 
   // A small pond in the farmland: 0 none, 1 water, 2 the sandy rim. Ponds sit on a 60 m grid,
   // each one at a random spot in its cell, so they are placed the same way every flight.
+  // Each cell's pond is worked out once and kept in a small table (a cell's slot is reused by
+  // another cell only when that cell is asked for: the entry is tagged with its cell).
+  // Per entry: centre X, centre Z, radius (0 for no pond), cell i, cell j.
+  const PN = 256;
+  const pondTab = new Float64Array(PN * PN * 5).fill(NaN);
+  function pondSlot(i: number, j: number): number {
+    const k = ((i & (PN - 1)) + (j & (PN - 1)) * PN) * 5;
+    if (pondTab[k + 3] !== i || pondTab[k + 4] !== j) {
+      pondTab[k + 3] = i; pondTab[k + 4] = j;
+      pondTab[k + 2] = cellNoise(i, j, 103) > 0.12 ? 0 : 6 + 6 * cellNoise(i, j, 113);
+      pondTab[k] = (i + 0.2 + 0.6 * cellNoise(i, j, 107)) * 60;
+      pondTab[k + 1] = (j + 0.2 + 0.6 * cellNoise(i, j, 109)) * 60;
+    }
+    return k;
+  }
   export function pondAt(X: number, Z: number): number {
     const ci = Math.floor(X / 60), cj = Math.floor(Z / 60);
     let rim = 0;
     for (let i = ci - 1; i <= ci + 1; i++) {
       for (let j = cj - 1; j <= cj + 1; j++) {
-        if (cellNoise(i, j, 103) > 0.12) continue;
-        const px = (i + 0.2 + 0.6 * cellNoise(i, j, 107)) * 60;
-        const pz = (j + 0.2 + 0.6 * cellNoise(i, j, 109)) * 60;
-        const r = 6 + 6 * cellNoise(i, j, 113);
-        const d = Math.hypot(X - px, Z - pz) / r;
+        const k = pondSlot(i, j), r = pondTab[k + 2];
+        if (r === 0) continue;
+        const d = Math.hypot(X - pondTab[k], Z - pondTab[k + 1]) / r;
         if (d < 1) return 1;
         if (d < 1.25) rim = 2;
       }
