@@ -116,6 +116,21 @@ var PA;
         return 15 * t * t * (3 - 2 * t);
     }
     PA.islandH = islandH;
+    // The island noise where islandH reaches 0.5 (the sea line, see isSea): smoothstep t = 0.1095 there.
+    const ISLAND_SHORE_N = 0.5809;
+    // Metres to the nearest shore, estimated from the island noise (about 800 m per unit of noise near
+    // the sea line). In the island battle the home island's disc is land too, so its edge counts as a shore.
+    function shoreDepth(X, Z) {
+        const n = (x, z) => noise2(x / 420 + 13.3, z / 420 - 5.9);
+        const v = n(X, Z);
+        const gx = (n(X + 10, Z) - n(X - 10, Z)) / 20, gz = (n(X, Z + 10) - n(X, Z - 10)) / 20;
+        const slope = Math.max(Math.hypot(gx, gz), 2e-4);
+        let d = Math.max(0, ISLAND_SHORE_N - v) / slope;
+        if (PA.THEATRE.active === 'island')
+            d = Math.min(d, Math.max(0, Math.hypot(X, Z) - PA.HOME_ISLAND_R));
+        return Math.min(d, 1000);
+    }
+    PA.shoreDepth = shoreDepth;
     // The runway of a city base or the island home: a strip along Z through the origin.
     function onRunway(X, Z) {
         return PA.THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
@@ -1721,12 +1736,15 @@ var PA;
     // Draw the stack. Far away it becomes a few layers, then a single dot.
     // Layout transforms: positions and sizes are in layout units (480×270); the canvas is RES times
     // that. A sprite sets its own matrix in layout units, and puts the layout scale back after itself.
+    // While a cached stack is being built, the layout scale is 1 (the stack is drawn at device size).
+    let layoutScale = PA.RES;
     function setLayout(ctx, a, b, c, d, e, f) {
-        ctx.setTransform(a * PA.RES, b * PA.RES, c * PA.RES, d * PA.RES, e * PA.RES, f * PA.RES);
+        const k = layoutScale;
+        ctx.setTransform(a * k, b * k, c * k, d * k, e * k, f * k);
     }
     PA.setLayout = setLayout;
     function resetLayout(ctx) {
-        ctx.setTransform(PA.RES, 0, 0, PA.RES, 0, 0);
+        ctx.setTransform(layoutScale, 0, 0, layoutScale, 0, 0);
     }
     PA.resetLayout = resetLayout;
     function drawModel(ctx, m, p) {
@@ -1787,7 +1805,7 @@ var PA;
                 drawModel(ctx, m, p);
                 return;
             }
-            const px = Math.pow(1.1, pb);
+            const px = Math.pow(1.1, pb) * PA.RES; // device pixels per voxel
             const q = { sx: 0, sy: 0, px, yaw: yb * (Math.PI / 2), elev: eb * 0.05, roll: 0 };
             const f = frame(m, q);
             let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -1825,11 +1843,14 @@ var PA;
             const ox = Math.ceil(-x0) + 2, oy = Math.ceil(-y0 + lift) + 2;
             q.sx = ox;
             q.sy = oy;
+            layoutScale = 1; // the image is already in device pixels
             drawModel(g, m, q);
+            layoutScale = PA.RES;
             e = { img, cls, ox, oy, px, lift };
             stackCache.set(key, e);
         }
-        // Place it: scale to the exact size, turn by the roll, and lean the top by the sway.
+        // Place it: scale to the exact size (the image is in device pixels, one layout unit is RES of them),
+        // turn by the roll, and lean the top by the sway.
         const s = p.px / e.px;
         const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
         const lean = e.lift > 1 ? -(p.sway || 0) / (e.lift * s) : 0; // sideways per pixel of height
@@ -4889,14 +4910,14 @@ var PA;
                     const g = 0.16 + this.rand() * 0.1;
                     const shade = Math.round(g * 255).toString(16).padStart(2, '0');
                     this.puffs.push({
-                        X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: 1.5,
+                        X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: PA.groundAt(w.X, w.Z) + 1.5,
                         vX: this.wind[0] * 0.5, vY: 3 + this.rand() * 2, vZ: this.wind[1] * 0.5,
                         life: 5, max: 5, color: '#' + shade + shade + shade, size: (2.2 + this.rand()) * w.size, kind: 'smoke',
                     });
                 }
                 if (w.age < WRECK_LIFE * 0.45 && this.rand() < dt * 9) {
                     this.puffs.push({
-                        X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: 0.8,
+                        X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: PA.groundAt(w.X, w.Z) + 0.8,
                         vX: 0, vY: 2.5 + this.rand() * 2, vZ: 0,
                         life: 0.6, max: 0.6, color: this.rand() < 0.5 ? '#ffb347' : '#ff7a3c', size: 1.2 * w.size, kind: 'fire',
                     });
@@ -5225,11 +5246,12 @@ var PA;
         if (th === 'island') {
             const h = PA.islandH(X, Z);
             if (h < 0.5) {
-                // Sea: shallows by the beach, deep blue out, with a glint of surf.
-                const shallow = h > -0.5;
-                if (shallow && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0.6)
+                // Sea: surf moving in the first 12 m off the shore only, then shallow to deep blue out to 60 m.
+                const d = PA.shoreDepth(X, Z);
+                if (d < 12 && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0)
                     return [246, 248, 244, false];
-                return shallow ? [112, 200, 228, true] : [84, 164, 214, true];
+                const deep = Math.min(1, d / 60);
+                return [112 - 52 * deep, 200 - 60 * deep, 228 - 22 * deep, true];
             }
             if (h < 1.5)
                 return [238, 222, 172, false]; // beach
@@ -5259,8 +5281,7 @@ var PA;
                 return mod(Z, 3) < 0.5 ? [150, 120, 88, false] : [120, 96, 70, false]; // the planks
             const d = PA.riverD(X, Z);
             if (d < PA.RIVER_HALF) {
-                const glint = Math.sin(t * 1.6 + X * 0.05 + Z * 0.09) > 0.7;
-                return glint ? [170, 220, 236, false] : [60, 118, 158, true];
+                return [60, 118, 158, true];
             }
             if (d < PA.RIVER_HALF + 14)
                 return [196, 176, 128, false]; // the sand of the bank
@@ -5631,9 +5652,12 @@ var PA;
             g *= k;
             b *= k;
             const q = 1 + dy, q2 = q * q, fres = q2 * q2 * q;
-            r += (L.horizon[0] - r) * fres * 0.7;
-            g += (L.horizon[1] - g) * fres * 0.7;
-            b += (L.horizon[2] - b) * fres * 0.7;
+            // The sky the water mirrors: the horizon low down, blending to the zenith as the ray steepens.
+            const up = Math.min(1, Math.max(0, -dy / 0.55)), upS = up * up * (3 - 2 * up), f = fres * 0.7;
+            const sr = L.horizon[0] + (L.zenith[0] - L.horizon[0]) * upS, sg = L.horizon[1] + (L.zenith[1] - L.horizon[1]) * upS, sb = L.horizon[2] + (L.zenith[2] - L.horizon[2]) * upS;
+            r += (sr - r) * f;
+            g += (sg - g) * f;
+            b += (sb - b) * f;
             const refl = dx * L.sun[0] + dy * L.sun[1] + dz * L.sun[2];
             if (refl > 0.94) {
                 const u = (refl - 0.94) / 0.06, u2 = u * u;
@@ -5755,6 +5779,7 @@ var PA;
             bg32 = new Uint32Array(bg.data.buffer);
         }
         const t = g.time;
+        cloudLight();
         const camY = Math.max(1, c.py);
         const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
         const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
@@ -5958,26 +5983,45 @@ var PA;
         clear *= 1 - Math.min(0.7, d1 * 0.7) * PA.CLOUD_LAYERS[1].alpha;
         return 1 - clear;
     }
-    // The colour of a layer's cloud at a point with density d, written to CC: the top is bright and
-    // sun-lit, the underside is in the deck's own shade, with a little sun at its edges.
+    // The cloud light for this frame, worked out once in paintBackground rather than at every pixel.
+    // shade: the deck's own shade; lift: the sun's colour lifted toward white; under: the underside's
+    // base colour; bright: how sun-lit the top is; sx, sz: the ground offset toward the sun.
+    // Underside: by day, with no storm, the shade is pulled toward pale grey; at dusk and in a storm it stays dark.
+    const CLOUD_GREY = [206, 212, 224];
+    const cloudLit = { shade: [0, 0, 0], lift: [0, 0, 0], under: [0, 0, 0], bright: 1, sx: 0, sz: 0 };
+    // The colour of the cloud being composited, written to CC (no allocation per pixel).
     const CC = new Float64Array(3);
+    function cloudLight() {
+        const hz = Math.hypot(L.sun[0], L.sun[2]) || 1;
+        const storm = WX.storm;
+        // Daylight for the greying: full once the sun is 20 degrees up, none at 4 degrees (dusk keeps its purple-grey).
+        const day = smooth01((L.el - 4) / 16) * (1 - storm);
+        cloudLit.sx = (L.sun[0] / hz) * 90;
+        cloudLit.sz = (L.sun[2] / hz) * 90;
+        cloudLit.bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
+        for (let k = 0; k < 3; k++) {
+            const shade = L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm);
+            cloudLit.shade[k] = shade;
+            cloudLit.lift[k] = (L.sunCol[k] + 255) / 2;
+            cloudLit.under[k] = shade + (CLOUD_GREY[k] - shade) * 0.85 * day;
+        }
+    }
+    // The colour of a layer's cloud at a point with density d, into CC: the top is bright and
+    // sun-lit, the underside is its base colour (see cloudLight), with a little sun at its edges.
     function cloudColour(li, fromAbove, x, z, d) {
-        const storm = WX.storm, dim = 1 - 0.3 * storm;
+        const { shade, lift, under, bright } = cloudLit;
         if (fromAbove) {
             // The top: the sun's colour, lifted toward white, and a little shade where the cloud thins.
-            const bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
             const edge = Math.min(1, d * 2);
             for (let k = 0; k < 3; k++)
-                CC[k] = ((L.sunCol[k] + 255) / 2 * bright) * edge + L.ambient[k] * 255 * 0.9 * dim * (1 - edge);
+                CC[k] = (lift[k] * bright) * edge + shade[k] * (1 - edge);
             return;
         }
         // The underside: the sun gets through only at the edges.
-        const d2 = cloudAt(li, x + SUNH[0] * 90, z + SUNH[1] * 90);
+        const d2 = cloudAt(li, x + cloudLit.sx, z + cloudLit.sz);
         const through = Math.exp(-(d * 2.2 + d2 * 1.4)) * L.direct;
-        for (let k = 0; k < 3; k++) {
-            const sh = L.ambient[k] * 255 * 0.9 * dim;
-            CC[k] = sh + ((L.sunCol[k] + 255) / 2 - sh) * through * 0.45;
-        }
+        for (let k = 0; k < 3; k++)
+            CC[k] = under[k] + (lift[k] - under[k]) * through * 0.45;
     }
     // Every cloud layer a sky ray meets, composited from the farthest to the nearest over the sky colour.
     // The layers are stacked in height, so looking up the farthest is the highest and looking down
@@ -6059,9 +6103,9 @@ var PA;
             add(modelOf(t), t.X, PA.altOf(t), t.Z, yaw, t.h !== undefined, t);
         }
         for (const w of g.wrecks)
-            add('wreck', w.X, 0, w.Z, w.X * 0.37, false, undefined, w.age);
+            add('wreck', w.X, PA.groundAt(w.X, w.Z), w.Z, w.X * 0.37, false, undefined, w.age);
         for (const b of g.bases)
-            add('flagpole', b.X, 0, b.Z, 0, false);
+            add('flagpole', b.X, PA.groundAt(b.X, b.Z), b.Z, 0, false);
         const CELL = 40;
         const ci = Math.floor(c.px / CELL), cj = Math.floor(c.pz / CELL);
         for (let i = ci - TREE_RANGE; i <= ci + TREE_RANGE; i++) {
@@ -6078,13 +6122,13 @@ var PA;
                             continue;
                         const v = PA.cellNoise(i, j, 53 + k);
                         const name = v < 0.5 ? 'tree0' : v < 0.75 ? 'tree1' : v < 0.85 ? 'tree2' : v < 0.93 ? 'tree3' : 'tree4';
-                        add(name, X, 0, Z, v * 6.28, false);
+                        add(name, X, PA.groundAt(X, Z), Z, v * 6.28, false);
                     }
                 }
                 else if (biome === 'town' && PA.cellNoise(i, j, 61) < 0.45) {
                     const v = PA.cellNoise(i, j, 67);
                     const name = v < 0.4 ? 'house1' : v < 0.7 ? 'house2' : v < 0.85 ? 'city1' : 'city';
-                    add(name, cx + 4, 0, cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
+                    add(name, cx + 4, PA.groundAt(cx + 4, cz + 4), cz + 4, Math.floor(v * 4) * (Math.PI / 2), false);
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 97) < 0.1) {
                     // A village: three or four houses close together, each turned a little differently.
@@ -6092,17 +6136,17 @@ var PA;
                         if (k === 3 && PA.cellNoise(i, j, 127) < 0.5)
                             break;
                         const hx = cx + (PA.cellNoise(i, j, 101 + k) - 0.5) * 26, hz = cz + (PA.cellNoise(i, j, 117 + k) - 0.5) * 26;
-                        add(PA.cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, 0, hz, PA.cellNoise(i, j, 137 + k) * 6.28, false);
+                        add(PA.cellNoise(i, j, 131 + k) < 0.6 ? 'farm' : 'barn', hx, PA.groundAt(hx, hz), hz, PA.cellNoise(i, j, 137 + k) * 6.28, false);
                     }
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 89) < 0.035) {
-                    add('windmill', cx - 6, 0, cz + 3, PA.cellNoise(i, j, 91) * 6.28, false);
+                    add('windmill', cx - 6, PA.groundAt(cx - 6, cz + 3), cz + 3, PA.cellNoise(i, j, 91) * 6.28, false);
                 }
                 else if (biome === 'farm' && PA.cellNoise(i, j, 71) < 0.05) {
-                    add(PA.cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, 0, cz, PA.cellNoise(i, j, 79) * 6.28, false);
+                    add(PA.cellNoise(i, j, 73) < 0.5 ? 'farm' : 'barn', cx, PA.groundAt(cx, cz), cz, PA.cellNoise(i, j, 79) * 6.28, false);
                 }
                 else if ((biome === 'army' || biome === 'farm') && PA.cellNoise(i, j, 83) < 0.08) {
-                    add('tree4', cx + 7, 0, cz - 5, 0, false);
+                    add('tree4', cx + 7, PA.groundAt(cx + 7, cz - 5), cz - 5, 0, false);
                 }
             }
         }
@@ -6127,15 +6171,19 @@ var PA;
         if (!shadowsOn)
             return;
         const m = PA.model(name);
-        const lift = base + m.h * m.size * OBJECT_SCALE * 0.35;
+        // Height above the ground under the object, not above sea level: a hill lifts the object, not its shadow.
+        const above = Math.max(0, base - PA.groundAt(X, Z));
+        const lift = above + m.h * m.size * OBJECT_SCALE * 0.35;
         const sx = X + SHADOW_X * lift, sz = Z + SHADOW_Z * lift;
-        const pose = poseOf(c, m, sx, 0, sz, yaw);
+        // The shadow lies on the ground where it falls, which may be higher or lower than the object's.
+        const gs = PA.groundAt(sx, sz);
+        const pose = poseOf(c, m, sx, gs, sz, yaw);
         if (!pose)
             return;
-        pose.elev = Math.atan2(c.py, Math.hypot(sx - c.px, sz - c.pz));
+        pose.elev = Math.atan2(c.py - gs, Math.hypot(sx - c.px, sz - c.pz));
         const flat = { w: m.w, l: m.l, h: 1, size: m.size, slices: [silhouette(name)], top: 0, avg: 'rgba(24,30,46,0.3)' };
         const zc = (FOCAL * m.size * OBJECT_SCALE) / Math.max(0.001, pose.px);
-        ctx.globalAlpha = (base > 2 ? 0.16 : 0.26) * fogAlpha(zc);
+        ctx.globalAlpha = (above > 2 ? 0.16 : 0.26) * fogAlpha(zc);
         PA.drawModel(ctx, flat, pose);
         ctx.globalAlpha = 1;
     }
@@ -7795,7 +7843,10 @@ var PA;
         $('score').textContent = String(g.score);
         $('kills').textContent = String(g.kills);
         $('hoops').textContent = g.mission.hoops.length ? g.hoopsPassed + ' / ' + g.mission.hoops.length : '—';
-        $('hull').style.width = Math.max(0, g.hull) + '%';
+        const hullLeft = Math.max(0, g.hull);
+        $('hull').style.width = hullLeft + '%';
+        // The colour follows how much is left (green, then amber, then red), so a full hull is green.
+        $('hull').className = hullLeft > 60 ? 'ok' : hullLeft > 30 ? 'mid' : 'low';
         const stock = g.missileStock;
         $('ammo').textContent = g.felix ? '∞' : String(Math.floor(g.ammo));
         $('chaff').textContent = g.felix ? '∞' : String(g.chaff);

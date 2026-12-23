@@ -1640,14 +1640,14 @@ namespace PA {
           const g = 0.16 + this.rand() * 0.1;
           const shade = Math.round(g * 255).toString(16).padStart(2, '0');
           this.puffs.push({
-            X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: 1.5,
+            X: w.X + (this.rand() - 0.5) * 3, Z: w.Z + (this.rand() - 0.5) * 3, h: groundAt(w.X, w.Z) + 1.5,
             vX: this.wind[0] * 0.5, vY: 3 + this.rand() * 2, vZ: this.wind[1] * 0.5,
             life: 5, max: 5, color: '#' + shade + shade + shade, size: (2.2 + this.rand()) * w.size, kind: 'smoke',
           });
         }
         if (w.age < WRECK_LIFE * 0.45 && this.rand() < dt * 9) {
           this.puffs.push({
-            X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: 0.8,
+            X: w.X + (this.rand() - 0.5) * 3 * w.size, Z: w.Z + (this.rand() - 0.5) * 3 * w.size, h: groundAt(w.X, w.Z) + 0.8,
             vX: 0, vY: 2.5 + this.rand() * 2, vZ: 0,
             life: 0.6, max: 0.6, color: this.rand() < 0.5 ? '#ffb347' : '#ff7a3c', size: 1.2 * w.size, kind: 'fire',
           });
