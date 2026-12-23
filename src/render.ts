@@ -286,10 +286,11 @@ namespace PA {
     if (th === 'island') {
       const h = islandH(X, Z);
       if (h < 0.5) {
-        // Sea: shallows by the beach, deep blue out, with a glint of surf.
-        const shallow = h > -0.5;
-        if (shallow && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0.6) return [246, 248, 244, false];
-        return shallow ? [112, 200, 228, true] : [84, 164, 214, true];
+        // Sea: surf moving in the first 12 m off the shore only, then shallow to deep blue out to 60 m.
+        const d = shoreDepth(X, Z);
+        if (d < 12 && Math.sin(t * 2.2 + Z * 0.08 + X * 0.05) > 0) return [246, 248, 244, false];
+        const deep = Math.min(1, d / 60);
+        return [112 - 52 * deep, 200 - 60 * deep, 228 - 22 * deep, true];
       }
       if (h < 1.5) return [238, 222, 172, false];                             // beach
       const m = 0.9 + 0.2 * hash2(Math.floor(X / 24), Math.floor(Z / 24));
@@ -314,8 +315,7 @@ namespace PA {
       if (bridgeAt(X, Z)) return mod(Z, 3) < 0.5 ? [150, 120, 88, false] : [120, 96, 70, false];   // the planks
       const d = riverD(X, Z);
       if (d < RIVER_HALF) {
-        const glint = Math.sin(t * 1.6 + X * 0.05 + Z * 0.09) > 0.7;
-        return glint ? [170, 220, 236, false] : [60, 118, 158, true];
+        return [60, 118, 158, true];
       }
       if (d < RIVER_HALF + 14) return [196, 176, 128, false];                 // the sand of the bank
       const m = 0.85 + 0.3 * hash2(Math.floor(X / 12), Math.floor(Z / 12));
@@ -501,7 +501,10 @@ namespace PA {
       const k = 1 + wave * 0.06;
       r *= k; g *= k; b *= k;
       const q = 1 + dy, q2 = q * q, fres = q2 * q2 * q;
-      r += (L.horizon[0] - r) * fres * 0.7; g += (L.horizon[1] - g) * fres * 0.7; b += (L.horizon[2] - b) * fres * 0.7;
+      // The sky the water mirrors: the horizon low down, blending to the zenith as the ray steepens.
+      const up = Math.min(1, Math.max(0, -dy / 0.55)), upS = up * up * (3 - 2 * up), f = fres * 0.7;
+      const sr = L.horizon[0] + (L.zenith[0] - L.horizon[0]) * upS, sg = L.horizon[1] + (L.zenith[1] - L.horizon[1]) * upS, sb = L.horizon[2] + (L.zenith[2] - L.horizon[2]) * upS;
+      r += (sr - r) * f; g += (sg - g) * f; b += (sb - b) * f;
       const refl = dx * L.sun[0] + dy * L.sun[1] + dz * L.sun[2];
       if (refl > 0.94) {
         const u = (refl - 0.94) / 0.06, u2 = u * u;
@@ -592,6 +595,7 @@ namespace PA {
       bg32 = new Uint32Array(bg.data.buffer);
     }
     const t = g.time;
+    cloudLight();
     const camY = Math.max(1, c.py);
     const sunScreen = project(c, c.px + L.sun[0] * 8000, c.py + L.sun[1] * 8000, c.pz + L.sun[2] * 8000);
     const sunX = sunScreen ? sunScreen[0] * PR : 0, sunY = sunScreen ? sunScreen[1] * PR : 0;
@@ -776,23 +780,41 @@ namespace PA {
     return 1 - clear;
   }
 
-  // The colour of a layer's cloud at a point with density d: the top is bright and sun-lit, the
-  // underside is in the deck's own shade, with a little sun at its edges.
-  function cloudColour(li: number, fromAbove: boolean, x: number, z: number, d: number): [number, number, number] {
+  // The cloud light for this frame, worked out once in paintBackground rather than at every pixel.
+  // shade: the deck's own shade; lift: the sun's colour lifted toward white; under: the underside's
+  // base colour; bright: how sun-lit the top is; sx, sz: the ground offset toward the sun.
+  // Underside: by day, with no storm, the shade is pulled toward pale grey; at dusk and in a storm it stays dark.
+  const CLOUD_GREY = [206, 212, 224];
+  const cloudLit = { shade: [0, 0, 0], lift: [0, 0, 0], under: [0, 0, 0], bright: 1, sx: 0, sz: 0 };
+  function cloudLight(): void {
     const hz = Math.hypot(L.sun[0], L.sun[2]) || 1;
-    const d2 = cloudAt(li, x + (L.sun[0] / hz) * 90, z + (L.sun[2] / hz) * 90);
     const storm = WX.storm;
-    const shade = [0, 1, 2].map(k => L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm));
-    const lift = [0, 1, 2].map(k => (L.sunCol[k] + 255) / 2);
+    // Daylight for the greying: full once the sun is 20 degrees up, none at 4 degrees (dusk keeps its purple-grey).
+    const day = smooth01((L.el - 4) / 16) * (1 - storm);
+    cloudLit.sx = (L.sun[0] / hz) * 90;
+    cloudLit.sz = (L.sun[2] / hz) * 90;
+    cloudLit.bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
+    for (let k = 0; k < 3; k++) {
+      const shade = L.ambient[k] * 255 * 0.9 * (1 - 0.3 * storm);
+      cloudLit.shade[k] = shade;
+      cloudLit.lift[k] = (L.sunCol[k] + 255) / 2;
+      cloudLit.under[k] = shade + (CLOUD_GREY[k] - shade) * 0.85 * day;
+    }
+  }
+
+  // The colour of a layer's cloud at a point with density d: the top is bright and sun-lit, the
+  // underside is its base colour (see cloudLight), with a little sun at its edges.
+  function cloudColour(li: number, fromAbove: boolean, x: number, z: number, d: number): [number, number, number] {
+    const { shade, lift, under, bright } = cloudLit;
     if (fromAbove) {
       // The top: the sun's colour, lifted toward white, and a little shade where the cloud thins.
-      const bright = (0.72 + 0.28 * L.direct) * (1 - 0.25 * storm);
       const edge = Math.min(1, d * 2);
       return [0, 1, 2].map(k => (lift[k] * bright) * edge + shade[k] * (1 - edge)) as [number, number, number];
     }
     // The underside: the sun gets through only at the edges.
+    const d2 = cloudAt(li, x + cloudLit.sx, z + cloudLit.sz);
     const through = Math.exp(-(d * 2.2 + d2 * 1.4)) * L.direct;
-    return [0, 1, 2].map(k => shade[k] + (lift[k] - shade[k]) * through * 0.45) as [number, number, number];
+    return [0, 1, 2].map(k => under[k] + (lift[k] - under[k]) * through * 0.45) as [number, number, number];
   }
 
   // Every cloud layer a sky ray meets, composited from the farthest to the nearest over the sky colour.

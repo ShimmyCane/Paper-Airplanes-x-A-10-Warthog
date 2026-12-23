@@ -74,6 +74,20 @@ namespace PA {
     return 15 * t * t * (3 - 2 * t);
   }
 
+  // The island noise where islandH reaches 0.5 (the sea line, see isSea): smoothstep t = 0.1095 there.
+  const ISLAND_SHORE_N = 0.5809;
+  // Metres to the nearest shore, estimated from the island noise (about 800 m per unit of noise near
+  // the sea line). In the island battle the home island's disc is land too, so its edge counts as a shore.
+  export function shoreDepth(X: number, Z: number): number {
+    const n = (x: number, z: number) => noise2(x / 420 + 13.3, z / 420 - 5.9);
+    const v = n(X, Z);
+    const gx = (n(X + 10, Z) - n(X - 10, Z)) / 20, gz = (n(X, Z + 10) - n(X, Z - 10)) / 20;
+    const slope = Math.max(Math.hypot(gx, gz), 2e-4);
+    let d = Math.max(0, ISLAND_SHORE_N - v) / slope;
+    if (THEATRE.active === 'island') d = Math.min(d, Math.max(0, Math.hypot(X, Z) - HOME_ISLAND_R));
+    return Math.min(d, 1000);
+  }
+
   // The runway of a city base or the island home: a strip along Z through the origin.
   export function onRunway(X: number, Z: number): boolean {
     return THEATRE.active !== 'country' && Math.abs(X) < 14 && Math.abs(Z) < 260;
