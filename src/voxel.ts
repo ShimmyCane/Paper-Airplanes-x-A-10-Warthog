@@ -276,11 +276,14 @@ namespace PA {
   // Draw the stack. Far away it becomes a few layers, then a single dot.
   // Layout transforms: positions and sizes are in layout units (480×270); the canvas is RES times
   // that. A sprite sets its own matrix in layout units, and puts the layout scale back after itself.
+  // While a cached stack is being built, the layout scale is 1 (the stack is drawn at device size).
+  let layoutScale = RES;
   export function setLayout(ctx: CanvasRenderingContext2D, a: number, b: number, c: number, d: number, e: number, f: number): void {
-    ctx.setTransform(a * RES, b * RES, c * RES, d * RES, e * RES, f * RES);
+    const k = layoutScale;
+    ctx.setTransform(a * k, b * k, c * k, d * k, e * k, f * k);
   }
   export function resetLayout(ctx: CanvasRenderingContext2D): void {
-    ctx.setTransform(RES, 0, 0, RES, 0, 0);
+    ctx.setTransform(layoutScale, 0, 0, layoutScale, 0, 0);
   }
 
   export function drawModel(ctx: CanvasRenderingContext2D, m: Model, p: Pose): void {
@@ -336,7 +339,7 @@ namespace PA {
       cacheStats.hits++;
     } else {
       if (madeThisFrame >= NEW_PER_FRAME) { drawModel(ctx, m, p); return; }
-      const px = Math.pow(1.1, pb);
+      const px = Math.pow(1.1, pb) * RES;                  // device pixels per voxel
       const q: Pose = { sx: 0, sy: 0, px, yaw: yb * (Math.PI / 2), elev: eb * 0.05, roll: 0 };
       const f = frame(m, q);
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -364,11 +367,14 @@ namespace PA {
       g.imageSmoothingEnabled = false;
       const ox = Math.ceil(-x0) + 2, oy = Math.ceil(-y0 + lift) + 2;
       q.sx = ox; q.sy = oy;
+      layoutScale = 1;                                      // the image is already in device pixels
       drawModel(g, m, q);
+      layoutScale = RES;
       e = { img, cls, ox, oy, px, lift };
       stackCache.set(key, e);
     }
-    // Place it: scale to the exact size, turn by the roll, and lean the top by the sway.
+    // Place it: scale to the exact size (the image is in device pixels, one layout unit is RES of them),
+    // turn by the roll, and lean the top by the sway.
     const s = p.px / e.px;
     const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
     const lean = e.lift > 1 ? -(p.sway || 0) / (e.lift * s) : 0;   // sideways per pixel of height
